@@ -154,3 +154,34 @@ class SubjectCascadeTestCase(TransactionCase):
             template
         )
         self.assertEqual(instance.subject_from, "default")
+
+    def test_resource_ref_round_trip_and_cascade(self):
+        # Writing resource_ref sets res_model and res_id via _set_resource_ref
+        # and cascades to child services; clearing resource_ref resets both.
+        self._cleanup()
+        root = self.env["riverflow.service"].create(
+            {"name": f"{self.TEST_PREFIX}standalone"}
+        )
+        child = self.env["riverflow.service"].create(
+            {"name": f"{self.TEST_PREFIX}standalone_child", "parent_id": root.id}
+        )
+        self.assertFalse(root.resource_ref)
+
+        root.resource_ref = self.partner_a
+        self.assertEqual(root.res_model, "res.partner")
+        self.assertEqual(root.res_id, self.partner_a.id)
+        self.assertEqual(root.resource_ref, self.partner_a)
+        self.assertEqual(child.res_model, "res.partner")
+        self.assertEqual(child.res_id, self.partner_a.id)
+
+        root.resource_ref = self.partner_b
+        self.assertEqual(root.res_model, "res.partner")
+        self.assertEqual(root.res_id, self.partner_b.id)
+        self.assertEqual(child.res_id, self.partner_b.id)
+
+        root.resource_ref = False
+        self.assertFalse(root.res_model)
+        self.assertEqual(root.res_id, 0)
+        self.assertFalse(root.resource_ref)
+        self.assertFalse(child.res_model)
+        self.assertEqual(child.res_id, 0)

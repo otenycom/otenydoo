@@ -691,9 +691,9 @@ class Service(models.Model):
         for service in self:
             if service.resource_ref:
                 service.res_id = service.resource_ref.id
-                service.res_model = service.resource_ref.model
+                service.res_model = service.resource_ref._name
             else:
-                service.res_id = False
+                service.res_id = 0
                 service.res_model = False
 
     @api.depends(

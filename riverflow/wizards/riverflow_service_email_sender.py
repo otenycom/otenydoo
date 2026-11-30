@@ -258,7 +258,10 @@ class RiverflowServiceEmailSenderWizard(models.TransientModel):
         message string or None when valid."""
         valid = recipients - self.env.user.partner_id
         if not valid:
-            return _("No recipient found for this record's email template.")
+            return _(
+                "No recipient e-mail address found for this service. "
+                "Check the contact e-mail or followers before sending."
+            )
         try:
             self._riverflow_check_email_recipients(recipients)
         except UserError as exc:
@@ -267,13 +270,14 @@ class RiverflowServiceEmailSenderWizard(models.TransientModel):
 
     @api.depends("records_to_transition_ids", "mail_template_id", "is_supply_order", "supplier_partner_id")
     def _compute_bulk_recipient_summary(self):
+        max_preview_rows = 8
         for wizard in self:
             if not wizard.is_bulk_mode:
                 wizard.bulk_recipient_summary = False
                 continue
             services = wizard.records_to_transition_ids
             total = len(services)
-            ready = 0
+            ready_rows = []
             problems = []
             for service in services:
                 recipients = wizard._resolve_service_recipients(service)
@@ -281,30 +285,60 @@ class RiverflowServiceEmailSenderWizard(models.TransientModel):
                 if err:
                     problems.append((wizard._bulk_service_label(service), err))
                 else:
-                    ready += 1
+                    valid_recipients = recipients - wizard.env.user.partner_id
+                    formatted = ", ".join(
+                        f"{p.name} <{p.email}>" if p.email else p.name
+                        for p in valid_recipients
+                    )
+                    ready_rows.append((wizard._bulk_service_label(service), formatted))
+            ready = len(ready_rows)
+            if not wizard.mail_template_id and not (wizard.body or "").strip():
+                wizard.bulk_recipient_summary = Markup(
+                    '<div class="alert alert-danger mb-2" role="alert">'
+                    "%s</div>"
+                ) % escape(_("Select an e-mail template before sending in bulk."))
+                continue
             if not problems:
+                preview_items = Markup("").join(
+                    Markup("<li><strong>%s</strong> → %s</li>") % (escape(label), escape(recips))
+                    for label, recips in ready_rows[:max_preview_rows]
+                )
+                extra = len(ready_rows) - max_preview_rows
+                if extra > 0:
+                    preview_items += Markup("<li><em>… and %d more service(s)</em></li>") % extra
                 wizard.bulk_recipient_summary = Markup(
                     '<div class="alert alert-success mb-2" role="alert">'
-                    "<strong>%d of %d</strong> services have valid recipients ready. "
-                    "Each service receives its own rendered subject, message, and recipients."
+                    '<p class="mb-1"><strong>%d of %d</strong> services have valid recipients ready. '
+                    "Each service receives its own rendered subject, message, and recipients:</p>"
+                    '<ul class="mb-0">%s</ul>'
                     "</div>"
-                ) % (ready, total)
+                ) % (ready, total, preview_items)
             else:
+                alert_cls = "alert-danger" if ready == 0 else "alert-warning"
                 items = Markup("").join(
                     Markup("<li><strong>%s</strong>: %s</li>") % (escape(name), escape(msg))
                     for name, msg in problems
                 )
                 wizard.bulk_recipient_summary = Markup(
-                    '<div class="alert alert-warning mb-2" role="alert">'
+                    '<div class="alert %s mb-2" role="alert">'
                     '<p class="mb-1"><strong>%d of %d</strong> services have valid recipients ready. '
                     "Fix the services below before sending:</p>"
                     '<ul class="mb-0">%s</ul>'
                     "</div>"
-                ) % (ready, total, items)
+                ) % (alert_cls, ready, total, items)
 
     def _save_check(self):
         findings = super()._save_check()
         if not self.is_bulk_mode:
+            return findings
+        if not self.mail_template_id and not (self.body or "").strip():
+            findings.append(
+                {
+                    "level": "error",
+                    "kind": "bulk_missing_template",
+                    "message": _("Select an e-mail template before sending in bulk."),
+                }
+            )
             return findings
         for service in self.records_to_transition_ids:
             recipients = self._resolve_service_recipients(service)

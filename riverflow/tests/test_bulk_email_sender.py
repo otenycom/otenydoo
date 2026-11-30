@@ -114,6 +114,8 @@ class TestBulkEmailSender(TransactionCase):
         wizard = self._open_bulk_wizard(svc_a | svc_b)
         self.assertTrue(wizard.is_bulk_mode)
         self.assertIn("2 of 2", wizard.bulk_recipient_summary)
+        self.assertIn("alpha@example.com", wizard.bulk_recipient_summary)
+        self.assertIn("beta@example.com", wizard.bulk_recipient_summary)
         self.assertIn(self.static_att, wizard.attachment_ids)
         wizard.attachment_ids = [Command.link(upload.id)]
 
@@ -173,3 +175,18 @@ class TestBulkEmailSender(TransactionCase):
         self.assertEqual(svc_missing.state_id, self.state_open)
         self.assertFalse(svc_ok.message_ids.filtered(lambda m: m.message_type == "email"))
         self.assertFalse(svc_missing.message_ids.filtered(lambda m: m.message_type == "email"))
+
+    def test_bulk_send_save_check_blocks_missing_template(self):
+        svc_a = self._make_service("Ship NoTpl A", follower=self.partner_a)
+        svc_b = self._make_service("Ship NoTpl B", follower=self.partner_b)
+        (svc_a | svc_b).write({"mail_template_id": False})
+
+        wizard = self._open_bulk_wizard(svc_a | svc_b, extra_vals={"mail_template_id": False, "body": False})
+        self.assertTrue(wizard.is_bulk_mode)
+        self.assertIn("Select an e-mail template", wizard.bulk_recipient_summary)
+
+        result = wizard.action_save()
+        self.assertTrue(wizard._save_check_is_held(result))
+        self.assertTrue(
+            any(f.get("kind") == "bulk_missing_template" for f in wizard.save_check_findings)
+        )

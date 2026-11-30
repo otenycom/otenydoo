@@ -229,7 +229,7 @@ Actions executed when a transition occurs:
 | Action | Purpose |
 |--------|---------|
 | `transition_action_default` | Simple state change |
-| `transition_action_email_sender` | Open email composer with template rendering, recipient management, and attachment warning |
+| `transition_action_email_sender` | Open email composer with template rendering, recipient management, and attachment warning. Supports `allow_bulk=True` per-service batch sending; see [Bulk Email Sending](references/bulk-email-sender.md) |
 | `transition_action_register_service` | Register for billing |
 | `transition_action_supplier_confirmed` | Mark supplier confirmation |
 

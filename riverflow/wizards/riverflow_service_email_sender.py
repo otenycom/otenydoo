@@ -1,3 +1,4 @@
+from markupsafe import Markup, escape
 from odoo import api, fields, models, tools, _
 from odoo.exceptions import UserError
 from odoo.fields import Command
@@ -21,6 +22,15 @@ class RiverflowServiceEmailSenderWizard(models.TransientModel):
         "res.partner",
         string="Recipients",
         help="The default recipients for the email can be set by adding followers to the chatter",
+    )
+    is_bulk_mode = fields.Boolean(
+        compute="_compute_is_bulk_mode",
+        help="True when sending e-mails for more than one service at once.",
+    )
+    bulk_recipient_summary = fields.Html(
+        string="Bulk Recipients",
+        compute="_compute_bulk_recipient_summary",
+        sanitize=False,
     )
 
     subject = fields.Char(string="Subject")
@@ -148,13 +158,17 @@ class RiverflowServiceEmailSenderWizard(models.TransientModel):
 
         super().default_get_using_records(defaultValues, records_to_transition)
 
-        # Get default recipients from the first service record
+        # Get default recipients from the first service record (single-service mode only;
+        # bulk mode resolves recipients per service from followers and template).
         if records_to_transition:
             service = records_to_transition[0]
-            default_recipients = self._followers_as_recipients(service)
-            defaultValues["recipient_partner_ids"] = [Command.set(default_recipients.ids)]
             defaultValues["subject_updatable"] = service.name
-            defaultValues["has_email_conversation"] = service._riverflow_has_email_conversation()
+            if len(records_to_transition) == 1:
+                default_recipients = self._followers_as_recipients(service)
+                defaultValues["recipient_partner_ids"] = [Command.set(default_recipients.ids)]
+                defaultValues["has_email_conversation"] = service._riverflow_has_email_conversation()
+            else:
+                defaultValues["has_email_conversation"] = False
 
         # Resolve the email template: transition-level overrides service-level.
         # This allows different email transitions in the same workflow to use
@@ -218,6 +232,115 @@ class RiverflowServiceEmailSenderWizard(models.TransientModel):
         self._compute_rendered_content()
         self._compute_updatable_content()
 
+    @api.depends("records_to_transition_ids")
+    def _compute_is_bulk_mode(self):
+        for wizard in self:
+            wizard.is_bulk_mode = len(wizard.records_to_transition_ids) > 1
+
+    def _resolve_service_recipients(self, service):
+        """Resolve the outgoing e-mail recipients for one service in bulk mode."""
+        self.ensure_one()
+        recipients = self._followers_as_recipients(service) | self._render_recipients_from_template(service)
+        if self.is_supply_order and self.supplier_partner_id:
+            recipients |= self.supplier_partner_id
+        return recipients
+
+    @api.depends("records_to_transition_ids", "mail_template_id", "is_supply_order", "supplier_partner_id")
+    def _compute_bulk_recipient_summary(self):
+        for wizard in self:
+            if not wizard.is_bulk_mode:
+                wizard.bulk_recipient_summary = False
+                continue
+            services = wizard.records_to_transition_ids
+            total = len(services)
+            ready = 0
+            problems = []
+            for service in services:
+                recipients = wizard._resolve_service_recipients(service)
+                try:
+                    wizard._riverflow_check_email_recipients(recipients)
+                    ready += 1
+                except UserError as exc:
+                    problems.append((service.display_name, str(exc)))
+            if not problems:
+                wizard.bulk_recipient_summary = Markup(
+                    '<div class="alert alert-success mb-2" role="alert">'
+                    "<strong>%d of %d</strong> services have valid recipients ready. "
+                    "Each service receives its own rendered subject, message, and recipients."
+                    "</div>"
+                ) % (ready, total)
+            else:
+                items = Markup("").join(
+                    Markup("<li><strong>%s</strong>: %s</li>") % (escape(name), escape(msg))
+                    for name, msg in problems
+                )
+                wizard.bulk_recipient_summary = Markup(
+                    '<div class="alert alert-warning mb-2" role="alert">'
+                    '<p class="mb-1"><strong>%d of %d</strong> services have valid recipients ready. '
+                    "Fix the services below before sending:</p>"
+                    '<ul class="mb-0">%s</ul>'
+                    "</div>"
+                ) % (ready, total, items)
+
+    def _save_check(self):
+        findings = super()._save_check()
+        if not self.is_bulk_mode:
+            return findings
+        for service in self.records_to_transition_ids:
+            recipients = self._resolve_service_recipients(service)
+            try:
+                self._riverflow_check_email_recipients(recipients)
+            except UserError as exc:
+                findings.append(
+                    {
+                        "level": "error",
+                        "kind": "bulk_missing_recipient",
+                        "subject": service.display_name,
+                        "message": str(exc),
+                    }
+                )
+        return findings
+
+    def _render_email_content_for_service(self, service, write_service=False):
+        """Render subject and HTML body for one ``service`` using this wizard's template."""
+        self.ensure_one()
+        if write_service:
+            render_context = self._get_render_context(service, {})
+        else:
+            render_context = {
+                "service": service,
+                "company": service.company_id,
+            }
+            render_context.update(self._render_context_extra(service, service.res_id))
+
+        subject_source = self.subject or self.mail_template_id.subject
+        body_source = self.body or self.mail_template_id.body_html
+
+        subject_rendered = (
+            self._render_template(
+                subject_source,
+                "riverflow.service",
+                [service.id],
+                engine="inline_template",
+                add_context=render_context,
+            )[service.id]
+            if subject_source
+            else ""
+        )
+        body_rendered = (
+            self._render_template(
+                body_source,
+                "riverflow.service",
+                [service.id],
+                engine="qweb",
+                add_context=render_context,
+                options={"post_process": True},
+            )[service.id]
+            if body_source
+            else ""
+        )
+        return subject_rendered, body_rendered
+
     @api.depends("subject", "body", "records_to_transition_ids", "mail_template_id")
     def _compute_rendered_content(self):
         for wizard in self:
@@ -231,28 +354,13 @@ class RiverflowServiceEmailSenderWizard(models.TransientModel):
                 continue
 
             service = wizard.records_to_transition_ids[0]
-            render_context = wizard._get_render_context(service, {})
-
-            # Render subject
-            wizard.subject_rendered = wizard._render_template(
-                wizard.subject or self.mail_template_id.subject,
-                "riverflow.service",
-                [service.id],
-                engine="inline_template",
-                add_context=render_context,
-            )[service.id]
-
-            # Render body
-            wizard.body_rendered = wizard._render_template(
-                wizard.body or self.mail_template_id.body_html,
-                "riverflow.service",
-                [service.id],
-                engine="qweb",
-                add_context=render_context,
-                options={"post_process": True},
-            )[service.id]
-
-            wizard.recipients_from_template = self._render_recipients_from_template(service)
+            subject_rendered, body_rendered = wizard._render_email_content_for_service(
+                service,
+                write_service=not wizard.is_bulk_mode,
+            )
+            wizard.subject_rendered = subject_rendered
+            wizard.body_rendered = body_rendered
+            wizard.recipients_from_template = wizard._render_recipients_from_template(service)
 
             # Update editable fields when template changes
             if wizard.subject_rendered:
@@ -316,12 +424,17 @@ class RiverflowServiceEmailSenderWizard(models.TransientModel):
     def onchange_email_template_id(self):
         if self.mail_template_id:
             service = self.records_to_transition_ids[0] if self.records_to_transition_ids else None
-            if service:
+            if service and not self.is_bulk_mode:
                 default_recipients = self._followers_as_recipients(service)
                 template_recipients = self._render_recipients_from_template(service)
                 self.recipient_partner_ids = default_recipients | template_recipients
 
-            keep_subject = self.has_email_conversation and self.subject_filled and self.subject_updatable
+            keep_subject = (
+                not self.is_bulk_mode
+                and self.has_email_conversation
+                and self.subject_filled
+                and self.subject_updatable
+            )
             self.subject = self.subject_updatable if keep_subject else self.mail_template_id.subject
             self.subject_filled = True
             self.body = self.mail_template_id.body_html
@@ -376,7 +489,12 @@ class RiverflowServiceEmailSenderWizard(models.TransientModel):
         # is just one step (e.g. Work Permit: "Arrange Work Permit at AB" should
         # not be renamed to the German AB request email subject).
         if not self.env.context.get("keep_service_name"):
-            vals["name"] = subject
+            if self.is_bulk_mode:
+                rendered_subject, _ = self._render_email_content_for_service(service, write_service=False)
+                if rendered_subject:
+                    vals["name"] = rendered_subject
+            else:
+                vals["name"] = subject
 
         if self.responsible_team_id:
             vals["responsible_team_id"] = self.responsible_team_id.id
@@ -425,22 +543,51 @@ class RiverflowServiceEmailSenderWizard(models.TransientModel):
         super(RiverflowServiceEmailSenderWizard, self).create_related_records(service)
         self._send_email(service)
 
+    def _get_email_attachments_for_service(self, service):
+        """Attachments to include on the outgoing e-mail for ``service``.
+
+        In single-service mode this returns ``self.attachment_ids`` directly.
+        In bulk mode, wizard-uploaded files are copied per service so every
+        service receives its own accessible copy instead of moving one row from
+        service to service.
+        """
+        if not self.is_bulk_mode:
+            return self.attachment_ids
+        attachments = self.env["ir.attachment"]
+        for att in self.attachment_ids:
+            if att.res_model == self._name:
+                attachments |= att.copy({"res_model": service._name, "res_id": service.id})
+            else:
+                attachments |= att
+        return attachments
+
     def _send_email(self, service):
-        recipient_ids = self.recipient_partner_ids
+        if self.is_bulk_mode:
+            recipient_ids = self._resolve_service_recipients(service)
+            self._riverflow_check_email_recipients(recipient_ids)
+            rendered_subject, rendered_body = self._render_email_content_for_service(
+                service, write_service=False
+            )
+            subject = rendered_subject or self.subject_updatable
+            body = rendered_body or self.body_updatable
+        else:
+            recipient_ids = self.recipient_partner_ids
+            if self.is_supply_order:
+                recipient_ids = recipient_ids.union(self.supplier_partner_id)
+            self._riverflow_check_email_recipients(recipient_ids)
+            subject = self.subject_updatable
+            body = self.body_updatable
 
-        if self.is_supply_order:
-            recipient_ids = recipient_ids.union(self.supplier_partner_id)
+        # Use updatable or per-service rendered content for sending
+        safe_body = tools.html_sanitize(body)
 
-        self._riverflow_check_email_recipients(recipient_ids)
-
-        # Use updatable content for sending
-        safe_body = tools.html_sanitize(self.body_updatable)
-
-        if not self.subject_updatable:
+        if not subject:
             raise ValueError(_("Subject is required"))
 
-        if not self.body_updatable:
+        if not body:
             raise ValueError(_("Body is required"))
+
+        attachments = self._get_email_attachments_for_service(service)
 
         # Post the message, add recipients as followers to the chatter, and subscribe current user to the chatter
         service.with_context(
@@ -449,15 +596,16 @@ class RiverflowServiceEmailSenderWizard(models.TransientModel):
             email_notification_allow_footer=False,  # No 'Sent by Odoo' footer
         ).message_post(
             message_type="email",
-            subject=self.subject_updatable,
+            subject=subject,
             partner_ids=recipient_ids.ids,
             body=safe_body,
             subtype_id=self.env.ref("mail.mt_comment").id,
             email_add_signature=False,  # Makes it the same as the Chatter Send Message, does not add the User's signature for templates
             email_layout_xmlid=self.mail_template_id.email_layout_xmlid,
-            attachment_ids=self.attachment_ids.ids,
+            attachment_ids=attachments.ids,
         )
-        self._move_uploads_to_service(service)
+        if not self.is_bulk_mode:
+            self._move_uploads_to_service(service)
 
     def _move_uploads_to_service(self, service):
         """Move the files uploaded in this wizard to the service.

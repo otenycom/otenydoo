@@ -22,13 +22,16 @@
                             <field name="res_id" invisible="1"></field>
                             <field name="res_model" invisible="1"></field>
                             <field name="is_supply_order" invisible="1" />
+                            <field name="is_bulk_mode" invisible="1" />
                             <field name="records_to_transition_ids" invisible="1" />
                             <field name="transition_id" invisible="1" />
                             <field name="show_attachment_warning" invisible="1" />
                         </group>
                     </group>
                     <group string="Recipients">
-                        <group colspan="1">
+                        <field name="bulk_recipient_summary" nolabel="1" colspan="2" readonly="1"
+                            invisible="not is_bulk_mode" />
+                        <group colspan="1" invisible="is_bulk_mode">
                             <field name="supplier_email_formatted" invisible="not is_supply_order" />
                         </group>
                         <!-- Localized missing-recipient warning: surfaces
@@ -39,19 +42,23 @@
                              fires when both the recipients list and (when
                              applicable) the supplier are empty. -->
                         <div class="alert alert-warning mb-2" role="alert" colspan="2"
-                            invisible="recipient_partner_ids or (is_supply_order and supplier_partner_id)">
+                            invisible="is_bulk_mode or recipient_partner_ids or (is_supply_order and supplier_partner_id)">
                             <i class="fa fa-exclamation-circle me-1" />
                             No recipients selected. Add at least one recipient below before sending.
                         </div>
-                        <field name="recipient_partner_ids" nolabel="1">
+                        <field name="recipient_partner_ids" nolabel="1" invisible="is_bulk_mode">
                             <list>
                                 <field name="name" string="Recipients" />
                                 <field name="email" />
                             </list>
                         </field>
                     </group>
+                    <div class="alert alert-info mb-2" role="alert" invisible="not is_bulk_mode">
+                        <i class="fa fa-info-circle me-1" />
+                        Sample preview for the first selected service. Each service receives its own rendered subject, message, and recipients when you click Send.
+                    </div>
                     <group colspan="2">
-                        <field name="subject_updatable" required="1" />
+                        <field name="subject_updatable" required="1" readonly="is_bulk_mode" force_save="1" />
                         <field name="has_email_conversation" invisible="1" force_save="1" />
                         <field name="subject_filled" invisible="1" force_save="1" />
                         <field name="subject_last_rendered" invisible="1" />
@@ -59,7 +66,7 @@
                     </group>
                     <notebook>
                         <page string="Message" name="message">
-                            <field name="body_updatable" widget="html" options="{'style-inline': true}" required="1" />
+                            <field name="body_updatable" widget="html" options="{'style-inline': true}" required="1" readonly="is_bulk_mode" force_save="1" />
                             <field name="attachment_ids" widget="many2many_binary" />
                         </page>
                         <page string="Template" name="template" groups="base.group_no_one">

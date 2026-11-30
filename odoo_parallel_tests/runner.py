@@ -78,6 +78,13 @@ def _build_worker_command(clone_db, port):
 
     if tools.config.get("test_tags"):
         cmd.append(f"--test-tags={tools.config['test_tags']}")
+    # Forward --load when odoo_parallel_tests runs server-wide without being
+    # installed in the database (for example from a sibling addons path).
+    server_wide = tools.config.get("server_wide_modules") or []
+    if isinstance(server_wide, str):
+        server_wide = [m.strip() for m in server_wide.split(",") if m.strip()]
+    if "odoo_parallel_tests" in server_wide:
+        cmd.append(f"--load={','.join(server_wide)}")
     if tools.config.get("db_user"):
         cmd.extend(["-r", tools.config["db_user"]])
     if tools.config.get("db_password"):
@@ -96,7 +103,7 @@ def spawn_worker(index, clone_db, queue_dir, tmpdir, extra_env=None):
     Returns the ``(proc, output_path, result_path, index, out_fh, thread)``
     tuple consumed by :func:`wait_for_workers`.
     """
-    base_port = 9000
+    base_port = int(os.environ.get("ODOO_TEST_BASE_PORT", "9000"))
     output_path = os.path.join(tmpdir, f"worker_{index}.log")
     result_path = os.path.join(tmpdir, f"worker_{index}.json")
 

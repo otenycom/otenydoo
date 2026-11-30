@@ -245,6 +245,26 @@ class RiverflowServiceEmailSenderWizard(models.TransientModel):
             recipients |= self.supplier_partner_id
         return recipients
 
+    @api.model
+    def _bulk_service_label(self, service):
+        subject = service.res_name or ""
+        name = service.name or service.display_name or ""
+        if subject and subject not in name:
+            return f"{subject} — {name}"
+        return service.display_name or name
+
+    def _validate_bulk_service_recipients(self, recipients):
+        """Validate recipients for one service in bulk mode, returning an error
+        message string or None when valid."""
+        valid = recipients - self.env.user.partner_id
+        if not valid:
+            return _("No recipient found for this record's email template.")
+        try:
+            self._riverflow_check_email_recipients(recipients)
+        except UserError as exc:
+            return str(exc)
+        return None
+
     @api.depends("records_to_transition_ids", "mail_template_id", "is_supply_order", "supplier_partner_id")
     def _compute_bulk_recipient_summary(self):
         for wizard in self:
@@ -257,11 +277,11 @@ class RiverflowServiceEmailSenderWizard(models.TransientModel):
             problems = []
             for service in services:
                 recipients = wizard._resolve_service_recipients(service)
-                try:
-                    wizard._riverflow_check_email_recipients(recipients)
+                err = wizard._validate_bulk_service_recipients(recipients)
+                if err:
+                    problems.append((wizard._bulk_service_label(service), err))
+                else:
                     ready += 1
-                except UserError as exc:
-                    problems.append((service.display_name, str(exc)))
             if not problems:
                 wizard.bulk_recipient_summary = Markup(
                     '<div class="alert alert-success mb-2" role="alert">'
@@ -288,15 +308,14 @@ class RiverflowServiceEmailSenderWizard(models.TransientModel):
             return findings
         for service in self.records_to_transition_ids:
             recipients = self._resolve_service_recipients(service)
-            try:
-                self._riverflow_check_email_recipients(recipients)
-            except UserError as exc:
+            err = self._validate_bulk_service_recipients(recipients)
+            if err:
                 findings.append(
                     {
                         "level": "error",
                         "kind": "bulk_missing_recipient",
-                        "subject": service.display_name,
-                        "message": str(exc),
+                        "subject": self._bulk_service_label(service),
+                        "message": err,
                     }
                 )
         return findings

@@ -36,8 +36,14 @@ own records. `odoo_parallel_tests` is tooling beside them.
 
 `oteny_base` sits under `oteny_oops` and `oteny_cloud_filestore`: it owns
 the section "Oteny" under Settings › Technical (`oteny_base.menu_oteny`),
-where both put their menu. A menu record belongs to one module, and the two
-do not depend on each other (README of `oteny_base`).
+where both put their menu, and shared base-level webclient ergonomics. A menu
+record belongs to one module, and the two do not depend on each other (README
+of `oteny_base`). Since `19.0.1.1`, `oteny_base` also ships
+`static/src/webclient/suppress_push_notification_toast.js`, which wraps
+`WebClient._subscribePush` inside `setup()` (without adding a `mail` dependency
+so `oteny_oops` HOOT tests stay independent of `mail`) to silence Odoo's sticky
+`"Failed to enable push notifications"` danger toast on browsers without a push
+service while keeping push subscription working on supported browsers.
 
 `oteny_home` — the home screen at `/odoo/home` for Odoo Community: every app
 as an icon with search; the web client opens it when the URL names no action,

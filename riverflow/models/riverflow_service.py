@@ -294,6 +294,7 @@ class Service(models.Model):
     subject_from = fields.Selection(
         [
             ("default", "Default"),
+            ("own", "Keep Own Subject"),
         ],
         string="Subject From",
         required=True,
@@ -301,8 +302,11 @@ class Service(models.Model):
         default="default",
         help="Where this service derives its subject (res_model/res_id) from. "
         "'Default' cascades from the parent service (top-down); a service with no "
-        "parent keeps the subject it was created with. Higher-layer modules can "
-        "add more options (e.g. derive from a related record).",
+        "parent keeps the subject it was created with. 'Keep Own Subject' never "
+        "follows the parent: the service keeps the subject it was created with "
+        "(or moved to), even when its parent has no subject or changes, while its "
+        "own 'Default' children cascade from it. Higher-layer modules can add "
+        "more options (e.g. derive from a related record).",
     )
 
     use_project_deadline_from_options = fields.Json(compute="_compute_use_project_deadline_from_options")
@@ -717,6 +721,10 @@ class Service(models.Model):
                     service.res_id = service.parent_id.res_id
                     service.res_model = service.parent_id.res_model
                 # root (no parent): keep own subject -- no-op
+            elif mode == "own":
+                # Keep the subject this service was created with (or moved to),
+                # regardless of whether its parent has a subject or changes.
+                pass
             else:
                 service._apply_custom_subject_from(mode)
 
@@ -1534,9 +1542,10 @@ class Service(models.Model):
         if not has_rules:
             return
 
-        is_child_add = bool(parent_id)
-        if parent_id:
-            parent = self.env["riverflow.service"].browse(parent_id)
+        effective_parent_id = parent_id or self.env.context.get("default_parent_id")
+        is_child_add = bool(effective_parent_id)
+        if effective_parent_id:
+            parent = self.env["riverflow.service"].browse(effective_parent_id)
             res_model = parent.res_model
         else:
             res_model = self.env.context.get("default_res_model")
@@ -2062,12 +2071,17 @@ class Service(models.Model):
             if not template_service:
                 raise UserError(_("No template service selected."))
             ctx_dict = ctx_dict or {}
+            root_parent_id = (
+                ctx_dict.get("default_parent_id")
+                or self.env.context.get("default_parent_id")
+                or False
+            )
             if template_service.only_add_children:
                 for child_template in template_service.child_ids:
-                    root_entries.append((child_template, False, ctx_dict, project_deadline))
+                    root_entries.append((child_template, root_parent_id, ctx_dict, project_deadline))
                     _collect_descendant_templates(child_template)
             else:
-                root_entries.append((template_service, False, ctx_dict, project_deadline))
+                root_entries.append((template_service, root_parent_id, ctx_dict, project_deadline))
                 _collect_descendant_templates(template_service)
 
         if not root_entries:

@@ -1,6 +1,6 @@
 {
     "name": "oteny_audit",
-    "version": "19.0.1.781",
+    "version": "19.0.1.782",
     "depends": ["base", "mail"],
     "author": "Oteny.com",
     "category": "Extra Tools",

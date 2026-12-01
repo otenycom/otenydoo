@@ -44,6 +44,18 @@ class OdooHTMLRenderer(mistune.HTMLRenderer):
     as unstyled plain HTML.
     """
 
+    def text(self, text):
+        """Decode CommonMark HTML entities once before escaping, instead of double-escaping.
+
+        mistune's default ``HTMLRenderer.text`` calls ``escape_text(text)`` whenever
+        ``escape=True``, turning valid Markdown entities such as ``&lt;Employee&gt;``
+        or ``&mdash;`` into literal ``&amp;lt;Employee&amp;gt;`` in rendered HTML.
+        ``mistune.util.safe_entity`` unescapes valid CommonMark character references
+        and then HTML-escapes the result, while raw HTML tags (``inline_html`` /
+        ``block_html``) and code spans/blocks remain escaped.
+        """
+        return mistune.util.safe_entity(text)
+
     def table(self, text):
         """Render the table with every row in one ``<tbody>`` — ``o_table`` has no ``<thead>``.
 

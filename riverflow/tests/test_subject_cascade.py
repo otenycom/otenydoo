@@ -185,3 +185,73 @@ class SubjectCascadeTestCase(TransactionCase):
         self.assertFalse(root.resource_ref)
         self.assertFalse(child.res_model)
         self.assertEqual(child.res_id, 0)
+
+    def test_own_keeps_subject_below_root_without_subject(self):
+        # A subjectless group root owns children with subject_from='own'.
+        # Each child keeps its own subject, and its 'default' children cascade from it.
+        self._cleanup()
+        Service = self.env["riverflow.service"]
+        root = Service.create({"name": f"{self.TEST_PREFIX}group_root"})
+        child_a = Service.create(
+            {
+                "name": f"{self.TEST_PREFIX}own_child_a",
+                "parent_id": root.id,
+                "subject_from": "own",
+                "res_model": "res.partner",
+                "res_id": self.partner_a.id,
+            }
+        )
+        child_b = Service.create(
+            {
+                "name": f"{self.TEST_PREFIX}own_child_b",
+                "parent_id": root.id,
+                "subject_from": "own",
+                "res_model": "res.partner",
+                "res_id": self.partner_b.id,
+            }
+        )
+        grand_a = Service.create({"name": f"{self.TEST_PREFIX}grand_a", "parent_id": child_a.id})
+        self.assertEqual((child_a.res_model, child_a.res_id), ("res.partner", self.partner_a.id))
+        self.assertEqual((child_b.res_model, child_b.res_id), ("res.partner", self.partner_b.id))
+        self.assertEqual((grand_a.res_model, grand_a.res_id), ("res.partner", self.partner_a.id))
+        self.assertEqual(root.res_id, 0)
+
+    def test_own_survives_parent_subject_changes(self):
+        self._cleanup()
+        Service = self.env["riverflow.service"]
+        root = Service.create({"name": f"{self.TEST_PREFIX}group_root"})
+        child = Service.create(
+            {
+                "name": f"{self.TEST_PREFIX}own_child",
+                "parent_id": root.id,
+                "subject_from": "own",
+                "res_model": "res.partner",
+                "res_id": self.partner_a.id,
+            }
+        )
+        grand = Service.create({"name": f"{self.TEST_PREFIX}grand", "parent_id": child.id})
+        root.write({"res_model": "res.partner", "res_id": self.partner_b.id})
+        self.assertEqual(child.res_id, self.partner_a.id)
+        self.assertEqual(grand.res_id, self.partner_a.id)
+        root.write({"res_id": 0, "res_model": False})
+        self.assertEqual(child.res_id, self.partner_a.id)
+        self.assertEqual(grand.res_id, self.partner_a.id)
+
+    def test_own_child_subject_update_cascades_to_descendants(self):
+        # Moving an 'own' child to another subject updates its 'default' descendants.
+        self._cleanup()
+        Service = self.env["riverflow.service"]
+        root = Service.create({"name": f"{self.TEST_PREFIX}group_root"})
+        child = Service.create(
+            {
+                "name": f"{self.TEST_PREFIX}own_child",
+                "parent_id": root.id,
+                "subject_from": "own",
+                "res_model": "res.partner",
+                "res_id": self.partner_a.id,
+            }
+        )
+        grand = Service.create({"name": f"{self.TEST_PREFIX}grand", "parent_id": child.id})
+        child.write({"res_model": "res.partner", "res_id": self.partner_b.id})
+        self.assertEqual(child.res_id, self.partner_b.id)
+        self.assertEqual(grand.res_id, self.partner_b.id)

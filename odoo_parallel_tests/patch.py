@@ -114,6 +114,7 @@ def _worker_run(suite, queue_dir, global_report):
     total = OdooTestResult()
     class_durations = {}
     classes_run = []
+    test_stats = {}
     while True:
         key = claim_next(queue_dir, worker_id, wanted=set(by_key))
         if key is None:
@@ -123,6 +124,8 @@ def _worker_run(suite, queue_dir, global_report):
         total.errors_count += result.errors_count
         total.testsRun += result.testsRun
         total.skipped += result.skipped
+        for tid, stat in result.stats.items():
+            test_stats[tid] = [stat.time, stat.queries]
         class_durations.update(extract_class_durations(result))
         classes_run.append(key)
 
@@ -141,6 +144,7 @@ def _worker_run(suite, queue_dir, global_report):
                     "skipped": total.skipped,
                     "class_durations": class_durations,
                     "classes_run": classes_run,
+                    "stats": test_stats,
                 },
                 f,
             )
@@ -162,7 +166,7 @@ def _parallel_run(suite, global_report):
     from .cloner import clone_databases, drop_databases
     from .locks import fit_workers
     from .runner import spawn_worker, wait_for_workers
-    from odoo.tests.result import OdooTestResult
+    from odoo.tests.result import OdooTestResult, Stat
     from odoo import tools
 
     db_name = tools.config["db_name"]
@@ -281,6 +285,8 @@ def _parallel_run(suite, global_report):
             aggregated.errors_count += tr["errors_count"]
             aggregated.testsRun += tr["testsRun"]
             aggregated.skipped += tr["skipped"]
+            for tid, pair in (tr.get("stats") or {}).items():
+                aggregated.stats[tid] = Stat(pair[0], pair[1])
         elif wr["returncode"] != 0:
             # Worker crashed without writing results — count as error
             aggregated.errors_count += 1

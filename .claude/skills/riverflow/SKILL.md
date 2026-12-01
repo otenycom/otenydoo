@@ -327,7 +327,7 @@ Service templates have metadata fields that control where they can be instantiat
 
 **Shared helper**: `_template_placement_allowed(template, res_model, is_child_add)` — evaluates placement rules for a single template. Returns True if the template is allowed in the given context. Used by both server-side validation and wizard filtering to avoid logic drift.
 
-**Central validation**: `_check_template_placement()` runs inside `_create_service_member_from_template` — the single choke point used by the start service wizard, auto-add rules, and deferred children. Raises `UserError` with a descriptive message if placement is disallowed. Can be bypassed with `skip_service_template_placement_check` in context (for programmatic creation that intentionally breaks placement rules, e.g. Wilma AI).
+**Central validation**: `_check_template_placement()` runs inside `_prepare_template_member_vals` — the single choke point used by the start service wizard, auto-add rules, and deferred children. It resolves `effective_parent_id = parent_id or self.env.context.get("default_parent_id")` (and `_create_services_from_templates_batch` passes `default_parent_id` as `root_parent_id`) so child-only templates (`can_be_root_service=False, can_be_child_service=True`) added via **+ Add Child Service** pass placement checks cleanly. Raises `UserError` with a descriptive message if placement is disallowed. Can be bypassed with `skip_service_template_placement_check` in context (for programmatic creation that intentionally breaks placement rules, e.g. Wilma AI).
 
 **Wizard filtering**: `_add_template_start_transitions` in `riverflow.start.service.wizard` evaluates placement rules for each root template and excludes the entire subtree when the root is disallowed. No JS changes needed — the OWL component already restricts checkboxes to `indent_level === 0`, so Python-side filtering is sufficient.
 
@@ -339,13 +339,16 @@ Service templates have metadata fields that control where they can be instantiat
 
 The subject of a service (`res_model` + `res_id`) cascades from its parent
 service, keyed off the `subject_from` Selection field. The base module ships
-a **single** mode, `'default'`, which is parent-aware: a service **with** a
-parent pulls the parent's subject (so a mid-chain change propagates to
-descendants); a service with **no** parent (a root) keeps whatever subject it
-was created with. Higher-layer modules extend the selection via `selection_add`
-and override `_apply_custom_subject_from(mode)` to handle custom resolution
-(e.g. crewradar's `'most_fitting_log_entry'` picks the parent's employee's
-work log entry nearest the parent's `supply_actual_date`).
+two modes: `'default'`, which is parent-aware (a service **with** a parent
+pulls the parent's subject so a mid-chain change propagates to descendants; a
+service with **no** parent keeps whatever subject it was created with), and
+`'own'` ("Keep Own Subject"), which keeps the child's own subject even below a
+parent (used by multi-person Group Event attendee services below a subjectless
+root, while their own descendants cascade from the attendee via `'default'`).
+Higher-layer modules extend the selection via `selection_add` and override
+`_apply_custom_subject_from(mode)` to handle custom resolution (e.g.
+crewradar's `'most_fitting_log_entry'` picks the parent's employee's work log
+entry nearest the parent's `supply_actual_date`).
 
 **Why one base mode, not two.** An earlier design split this into `'inherit'`
 (copy the parent) and `'self'` (keep own). That was redundant: a single

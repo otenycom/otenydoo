@@ -259,3 +259,38 @@ class TestWizardTemplateFiltering(TransactionCase):
         ]
         self.assertIn("For Partner", template_names)
         self.assertNotIn("For User Only", template_names)
+
+    def test_start_wizard_adds_child_only_template_under_parent(self):
+        """Adding a child-only template (can_be_root_service=False, can_be_child_service=True)
+        via riverflow.start.service with default_parent_id succeeds and links to the parent."""
+        child_only_tpl = self.env["riverflow.service"].create(
+            {
+                "name": "Child Only Step",
+                "is_this_a_template": True,
+                "can_be_root_service": False,
+                "can_be_child_service": True,
+                "allowed_subject_model_ids": [(4, self.partner_model.id)],
+            }
+        )
+        parent_svc = self.env["riverflow.service"].create(
+            {
+                "name": "Parent Partner Service",
+                "res_model": "res.partner",
+                "res_id": self.subject_partner.id,
+            }
+        )
+        wizard = self.env["riverflow.start.service"].with_context(
+            default_res_model="res.partner",
+            default_res_id=self.subject_partner.id,
+            default_parent_id=parent_svc.id,
+        ).create({})
+        action = wizard.with_context(
+            template_service_id=child_only_tpl.id,
+            default_res_model="res.partner",
+            default_res_id=self.subject_partner.id,
+            default_parent_id=parent_svc.id,
+        ).action_apply_template()
+        created = self.env["riverflow.service"].browse(action["res_id"])
+        self.assertEqual(created.parent_id, parent_svc)
+        self.assertEqual(created.res_model, "res.partner")
+        self.assertEqual(created.res_id, self.subject_partner.id)

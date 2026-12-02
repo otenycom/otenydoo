@@ -8,6 +8,7 @@ import {
     MockServer,
     mountView,
     onRpc,
+    patchWithCleanup,
 } from "@web/../tests/web_test_helpers";
 import { defineMailModels } from "@mail/../tests/mail_test_helpers";
 
@@ -140,4 +141,100 @@ test("two or more findings of one level show as a numbered list", async () => {
     );
     expect(".alert-danger ol").toHaveCount(0);
     expect(".alert-danger div.o_riverflow_save_check_error").toHaveText("The contract end date is missing.");
+});
+
+test("a held OK scrolls the save check box into view, also on repeated holds", async () => {
+    const findings = [
+        {
+            level: "warning",
+            message: "Employee has no BSN.",
+            subject: "SVB Authorisation (PoA)",
+        },
+    ];
+    onRpc("action_save", () => {
+        MockServer.env["transition.wizard"].write([1], {
+            save_check_state: "warning",
+            save_check_findings: findings,
+            save_check_confirmed: false,
+        });
+        return {
+            type: "ir.actions.client",
+            tag: "riverflow_save_check_hold",
+            params: { res_model: "transition.wizard", res_id: 1, state: "warning", findings },
+        };
+    });
+
+    const scrollCalls = [];
+    patchWithCleanup(Element.prototype, {
+        scrollIntoView(options) {
+            scrollCalls.push({
+                hasConfirm: Boolean(this.querySelector('[name="save_check_confirmed"]')),
+                isFindings: this.classList.contains("o_riverflow_save_check"),
+                block: options?.block,
+            });
+        },
+    });
+
+    await mountView({ type: "form", resModel: "transition.wizard", resId: 1 });
+    expect(scrollCalls).toHaveLength(0);
+
+    // First hold: scrolls to the confirmation row at the bottom of the box so
+    // both the warning and the checkbox sit above the footer buttons.
+    await contains("button[name=action_save]").click();
+    await animationFrame();
+    expect(scrollCalls).toEqual([{ hasConfirm: true, isFindings: false, block: "end" }]);
+
+    // Second hold with identical findings (user scrolled up and clicked again):
+    // must still scroll back to the save check box.
+    await contains("button[name=action_save]").click();
+    await animationFrame();
+    expect(scrollCalls).toEqual([
+        { hasConfirm: true, isFindings: false, block: "end" },
+        { hasConfirm: true, isFindings: false, block: "end" },
+    ]);
+});
+
+test("a tall findings list scrolls to the top of the findings instead of past finding 1", async () => {
+    const findings = Array.from({ length: 12 }, (_, i) => ({
+        level: "warning",
+        message: `Warning line ${i + 1} with enough detail to wrap in a narrow dialog.`,
+        subject: `Document ${i + 1}`,
+    }));
+    onRpc("action_save", () => {
+        MockServer.env["transition.wizard"].write([1], {
+            save_check_state: "warning",
+            save_check_findings: findings,
+            save_check_confirmed: false,
+        });
+        return {
+            type: "ir.actions.client",
+            tag: "riverflow_save_check_hold",
+            params: { res_model: "transition.wizard", res_id: 1, state: "warning", findings },
+        };
+    });
+
+    const scrollCalls = [];
+    patchWithCleanup(Element.prototype, {
+        scrollIntoView(options) {
+            scrollCalls.push({
+                isFindings: this.classList.contains("o_riverflow_save_check"),
+                block: options?.block,
+            });
+        },
+    });
+
+    await mountView({ type: "form", resModel: "transition.wizard", resId: 1 });
+    // Constrain the form container height so the 12 findings overflow it.
+    const content = document.querySelector(".o_content");
+    content.style.maxHeight = "120px";
+    content.style.height = "120px";
+    content.style.flex = "none";
+    content.style.overflowY = "auto";
+
+    await contains("button[name=action_save]").click();
+    await animationFrame();
+
+    expect(content.clientHeight).toBeLessThan(125);
+    expect(content.scrollHeight).toBeGreaterThan(content.clientHeight);
+    expect(scrollCalls).toEqual([{ isFindings: true, block: "start" }]);
 });

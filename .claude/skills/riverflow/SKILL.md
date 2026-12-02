@@ -1153,7 +1153,10 @@ returns nothing, so the action service neither closes the dialog nor opens
 anything; it triggers `RIVERFLOW:SAVE_CHECK_HOLD` on `env.bus`.
 `static/src/patch/save_check_form_controller_patch.js` reloads the
 `FormController` whose `resModel` / `resId` match, so the box and the
-checkbox show.
+checkbox show. After the reload renders, it scrolls the save check box into
+view (the bottom of the group when it fits, or the top of the findings when
+the list is taller than the dialog), so tall transition wizards never hide a
+hold below the visible area.
 
 `save_check_field.scss` (19.0.1.1328, radar pipeline applicants plan, decision
 154) draws the checkbox row as the **footer of the yellow box**: checkbox

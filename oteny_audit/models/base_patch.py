@@ -5,6 +5,7 @@ import logging
 import re
 
 from odoo import models, api
+from odoo.modules import module as odoo_module
 from odoo.tools import SQL
 
 _logger = logging.getLogger(__name__)
@@ -318,6 +319,10 @@ def _should_skip_audit_logging(env):
     1. Database restore has been detected (global flag set)
     2. Context explicitly disables auditing (oteny_audit_ignore=True)
     3. Registry is not ready (during module installation or upgrade)
+    4. Running inside an automated test (odoo.modules.module.current_test is truthy),
+       unless opted in via context (oteny_audit_force=True), the active test class
+       lives in oteny_audit (odoo.addons.oteny_audit.*), or the active test class
+       sets `enable_audit_logging = True`.
 
     Args:
         env: The Odoo environment
@@ -336,6 +341,24 @@ def _should_skip_audit_logging(env):
     # Check if registry is not ready (during module installation, upgrade)
     # When registry.ready is False, the system is in an initialization phase
     if not env.registry.ready:
+        return True
+
+    # Skip automatic audit writes during tests unless the test opts in.
+    # Odoo sets odoo.modules.module.current_test to the running TestCase
+    # instance before setUpClass/setUp/test/tearDown (odoo/tests/suite.py),
+    # so this works identically in single-process runs, Odoo.sh, and
+    # odoo_parallel_tests workers.
+    current_test = odoo_module.current_test
+    if current_test:
+        if env.context.get("oteny_audit_force"):
+            return False
+        if not isinstance(current_test, bool):
+            test_cls = type(current_test)
+            if (
+                getattr(test_cls, "enable_audit_logging", False)
+                or getattr(test_cls, "__module__", "").startswith("odoo.addons.oteny_audit.")
+            ):
+                return False
         return True
 
     return False

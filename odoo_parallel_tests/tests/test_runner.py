@@ -5,7 +5,7 @@ import tempfile
 from unittest.mock import patch
 
 from odoo.tests import tagged
-from odoo.tests.common import TransactionCase
+from odoo.tests.common import BaseCase
 from odoo.tests.result import OdooTestResult, Stat
 
 from .. import patch as parallel_patch
@@ -13,7 +13,7 @@ from .. import runner
 
 
 @tagged("odoo_parallel_tests", "post_install", "-at_install", "test_runner")
-class TestWorkerCommand(TransactionCase):
+class TestWorkerCommand(BaseCase):
     def test_load_flag_forwarded_when_loaded_server_wide(self):
         fake_config = {
             "addons_path": ["/a", "/b"],
@@ -84,3 +84,22 @@ class TestWorkerCommand(TransactionCase):
             Stat(0.50, 30),
         )
         self.assertTrue(hasattr(parallel_patch, "_worker_run"))
+
+    def test_stream_worker_output_batches_and_flushes_on_error_and_eof(self):
+        import io
+
+        class _FakeProc:
+            stdout = iter(["line1\n", "line2\n", "2026 ERROR db mod: FAIL: X.test_a\n", "tail\n"])
+
+        out_buf = io.StringIO()
+        stdout_buf = io.StringIO()
+        with patch.object(runner.sys, "stdout", stdout_buf):
+            runner._stream_worker_output(_FakeProc(), out_buf, "[W0] ")
+        self.assertEqual(
+            out_buf.getvalue(),
+            "line1\nline2\n2026 ERROR db mod: FAIL: X.test_a\ntail\n",
+        )
+        self.assertEqual(
+            stdout_buf.getvalue(),
+            "[W0] line1\n[W0] line2\n[W0] 2026 ERROR db mod: FAIL: X.test_a\n[W0] tail\n",
+        )

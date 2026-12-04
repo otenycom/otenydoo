@@ -13,6 +13,8 @@ class TestTransitionAuditRemark(TransactionCase):
     look the same (live service 33239: Upload Ship A1 or Received already), and a
     transition back to the same state leaves no row at all."""
 
+    enable_audit_logging = True
+
     @classmethod
     def setUpClass(cls):
         super().setUpClass()

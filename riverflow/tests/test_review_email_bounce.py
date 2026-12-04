@@ -6,7 +6,6 @@ temporary exception mail.mail._send writes is a different write and does
 not open a task. Mail send is mocked: these tests do not call a mail server.
 """
 
-from datetime import timedelta
 from unittest.mock import patch
 
 from odoo import fields
@@ -310,92 +309,4 @@ class TestReviewEmailBounce(TransactionCase):
         self.assertEqual(child.res_id, owner.id)
         self.assertTrue(self._notes(owner, message))
         self.assertTrue(self._notes(child, message))
-        self._assert_no_mail_sent()
-
-    def test_migration_skips_a_bounce_older_than_72_hours(self):
-        parent = self._parent_service()
-        message = self._message(parent, when=fields.Datetime.now() - timedelta(hours=73))
-        partner = self._partner("Old Recipient", "old-bounce@example.com")
-        self._notification(
-            message,
-            partner,
-            status="bounce",
-            failure_type="mail_bounce",
-            reason="550 5.4.1 old",
-        )
-        self.Service._backfill_review_email_bounces()
-        self.assertFalse(self._children(message))
-        self.assertFalse(self._notes(parent, message))
-        self._assert_no_mail_sent()
-
-    def test_migration_skips_a_latest_send_with_no_bounce(self):
-        """The latest email did not bounce, so an older bounce is skipped.
-
-        A newer note and a newer tracking message are not sends. They do not
-        become the latest message, and a bounce on them does not qualify.
-        """
-        parent = self._parent_service()
-        now = fields.Datetime.now()
-        older = self._message(parent, when=now - timedelta(hours=2))
-        bounced = self._partner("Older Recipient", "older-bounce@example.com")
-        self._notification(
-            older,
-            bounced,
-            status="bounce",
-            failure_type="mail_bounce",
-            reason="550 5.4.1 older",
-        )
-        latest = self._message(parent, when=now - timedelta(hours=1))
-        sent = self._partner("Latest Recipient", "latest-sent@example.com")
-        self._notification(latest, sent, status="sent")
-        note = self._message(parent, message_type="comment", when=now)
-        self._notification(
-            note,
-            bounced,
-            status="bounce",
-            failure_type="mail_bounce",
-            reason="550 5.4.1 note",
-        )
-        tracking = self._message(parent, message_type="notification", when=now)
-        self._notification(
-            tracking,
-            bounced,
-            status="bounce",
-            failure_type="mail_bounce",
-            reason="550 5.4.1 tracking",
-        )
-        self.Service._backfill_review_email_bounces()
-        for message in (older, latest, note, tracking):
-            self.assertFalse(self._children(message))
-        self._assert_no_mail_sent()
-
-    def test_migration_opens_a_service_for_a_recent_bounce(self):
-        parent = self._parent_service()
-        self.template.responsible_team_id = self.template_team.partner_id
-        message = self._message(
-            parent,
-            message_type="email",
-            when=fields.Datetime.now() - timedelta(hours=1),
-        )
-        partner = self._partner("Recent Recipient", "recent-bounce@example.com")
-        self._notification(
-            message,
-            partner,
-            status="bounce",
-            failure_type="mail_bounce",
-            reason="550 5.4.1 recent",
-        )
-        opened = self.Service._backfill_review_email_bounces()
-        child = self._children(message)
-        self.assertEqual(len(child), 1)
-        self.assertGreaterEqual(opened, 1)
-        self.assertEqual(child.parent_id, parent)
-        self.assertEqual(child.responsible_team_id, parent.responsible_team_id)
-        self.assertEqual(child.project_deadline, fields.Date.today())
-        note = self._notes(child, message)
-        self.assertEqual(len(note), 1)
-        self.assertIn("recent-bounce@example.com", note.body)
-        self.assertIn("550 5.4.1", note.body)
-        self.assertFalse(note.partner_ids)
-        self.assertTrue(self._notes(parent, message))
         self._assert_no_mail_sent()

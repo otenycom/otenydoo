@@ -4,8 +4,7 @@ import tempfile
 from unittest.mock import patch
 
 from odoo.exceptions import UserError
-from odoo.tests import HttpCase, TransactionCase, tagged
-from odoo.tools import config
+from odoo.tests import TransactionCase, tagged
 
 from ..tools import cloud_store
 from ..tools.cloud_store import CloudStoreError
@@ -177,67 +176,3 @@ class TestCloudFilestoreRead(CloudFilestoreReadMixin, TransactionCase):
         ):
             self.assertEqual(attachment._file_read(attachment.store_fname), b"")
         alert.assert_not_called()
-
-
-@tagged("oteny_cloud_filestore", "post_install", "-at_install")
-class TestCloudFilestoreHttp(CloudFilestoreReadMixin, HttpCase):
-    def test_http_stream_from_bucket(self):
-        self._patch_cloud_filestore()
-        attachment = self._bucket_only_attachment(b"streamed from the bucket")
-        self.authenticate("admin", "admin")
-        with patch.object(self.fake, "open", wraps=self.fake.open) as open_object:
-            response = self.url_open(f"/web/content/{attachment.id}?download=true")
-        open_object.assert_called()
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.content, b"streamed from the bucket")
-
-    def test_http_header_tells_where_the_bytes_come_from(self):
-        """The browser's network panel shows whether Odoo read the file from the bucket or from the disk."""
-        self._patch_cloud_filestore()
-        in_bucket = self._bucket_only_attachment(b"streamed from the bucket")
-        # A clone never puts, so this save stays in the local filestore.
-        self.mode = "clone"
-        local = self.env["ir.attachment"].create({"name": "local.bin", "raw": b"written locally", "mimetype": "text/plain"})
-        self.mode = "production"
-        self.authenticate("admin", "admin")
-        response = self.url_open(f"/web/content/{in_bucket.id}?download=true")
-        self.assertEqual(response.headers.get("X-Cloud-Filestore"), "bucket")
-        # Odoo's own stream finds a local file through config.filestore(), not
-        # through the patched _filestore(): point both at the test folder.
-        self.startPatcher(patch.object(config, "filestore", return_value=self.env["ir.attachment"]._filestore()))
-        response = self.url_open(f"/web/content/{local.id}?download=true")
-        self.assertEqual(response.headers.get("X-Cloud-Filestore"), "local")
-        self.assertEqual(response.content, b"written locally")
-        # Without a bucket the module behaves as plain Odoo.
-        self.mode = "off"
-        response = self.url_open(f"/web/content/{local.id}?download=true")
-        self.assertNotIn("X-Cloud-Filestore", response.headers)
-
-    def test_http_stream_bucket_failure_is_404(self):
-        """An empty body must never be sent with the real etag: a cache would keep it."""
-        self._patch_cloud_filestore()
-        attachment = self._bucket_only_attachment(b"streamed from the bucket")
-        self.authenticate("admin", "admin")
-        # The parent logger: the alert of the HTTP worker logs under models.alert.
-        logger = "odoo.addons.oteny_cloud_filestore"
-        self.fake.objects.clear()
-        with self.assertLogs(logger, level="WARNING"):
-            response = self.url_open(f"/web/content/{attachment.id}?download=true")
-        self.assertEqual(response.status_code, 404)
-        self.fake.objects[attachment.store_fname] = b"streamed from the bucket"
-        self.fake.down = True
-        with self.assertLogs(logger, level="WARNING"):
-            response = self.url_open(f"/web/content/{attachment.id}?download=true")
-        self.assertEqual(response.status_code, 404)
-
-    def test_http_stream_genuinely_empty_file_is_200(self):
-        self._patch_cloud_filestore()
-        # Odoo keeps no store_fname for empty content, so build the case by hand.
-        attachment = self._bucket_only_attachment(b"x")
-        # write() ignores file_size, so set it in SQL; the HTTP worker has its own cache.
-        self.env.cr.execute("UPDATE ir_attachment SET file_size = 0 WHERE id = %s", [attachment.id])
-        self.fake.objects[attachment.store_fname] = b""
-        self.authenticate("admin", "admin")
-        response = self.url_open(f"/web/content/{attachment.id}?download=true")
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.content, b"")

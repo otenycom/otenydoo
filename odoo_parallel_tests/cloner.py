@@ -270,6 +270,88 @@ def _get_asset_fingerprint(db_name):
     return None
 
 
+def _get_all_fingerprints(db_name):
+    """Compute all four reuse fingerprints in a single psql round-trip.
+
+    Returns ``(schema_fp, xmlid_fp, version_fp, asset_fp)`` where any missing
+    entry is ``None``. Falls back to ``(None, None, None, None)`` on psql error.
+    """
+    env = _get_pg_env()
+    args = _get_pg_args()
+    sql = (
+        "SELECT "
+        "COALESCE(("
+        "  SELECT md5(string_agg("
+        "    schemaname || '.' || tablename || ':' || attname || '=' || typname, "
+        "    ',' ORDER BY schemaname, tablename, attname)) "
+        "  FROM ("
+        "    SELECT s.nspname AS schemaname, c.relname AS tablename, "
+        "           a.attname, t.typname "
+        "    FROM pg_attribute a "
+        "    JOIN pg_class c ON a.attrelid = c.oid "
+        "    JOIN pg_namespace s ON c.relnamespace = s.oid "
+        "    JOIN pg_type t ON a.atttypid = t.oid "
+        "    WHERE s.nspname = 'public' AND c.relkind = 'r' "
+        "      AND a.attnum > 0 AND NOT a.attisdropped"
+        "  ) sub"
+        "), ''), "
+        "COALESCE(("
+        "  SELECT md5(string_agg("
+        "    module || '.' || name || '=' || model || ':' || res_id::text, "
+        "    ',' ORDER BY module, name)) "
+        "  FROM ir_model_data"
+        "), ''), "
+        "COALESCE(("
+        "  SELECT md5(string_agg("
+        "    name || '=' || COALESCE(latest_version, ''), "
+        "    ',' ORDER BY name)) "
+        "  FROM ir_module_module "
+        "  WHERE state = 'installed'"
+        "), ''), "
+        "COALESCE(("
+        "  SELECT COALESCE(md5(string_agg("
+        "    url || '=' || COALESCE(checksum, '') || ':' || COALESCE(store_fname, ''), "
+        "    ',' ORDER BY url, id)), 'empty') "
+        "  FROM ir_attachment "
+        "  WHERE url LIKE '/web/assets/%'"
+        "), '')"
+    )
+    cmd = ["psql", "-d", db_name] + args + ["-t", "-A", "-F", "|", "-c", sql]
+    result = subprocess.run(cmd, env=env, capture_output=True, text=True)
+    if result.returncode != 0:
+        return None, None, None, None
+    parts = result.stdout.strip().split("|")
+    if len(parts) != 4:
+        return None, None, None, None
+    return tuple(p or None for p in parts)
+
+
+_ORIG_FINGERPRINT_FNS = (
+    _get_db_fingerprint,
+    _get_xmlid_fingerprint,
+    _get_module_version_fingerprint,
+    _get_asset_fingerprint,
+)
+
+
+def _fetch_fingerprints(db_name):
+    """Fetch all four fingerprints in one psql call unless individually mocked."""
+    current_fns = (
+        _get_db_fingerprint,
+        _get_xmlid_fingerprint,
+        _get_module_version_fingerprint,
+        _get_asset_fingerprint,
+    )
+    if current_fns == _ORIG_FINGERPRINT_FNS:
+        return _get_all_fingerprints(db_name)
+    return (
+        _get_db_fingerprint(db_name),
+        _get_xmlid_fingerprint(db_name),
+        _get_module_version_fingerprint(db_name),
+        _get_asset_fingerprint(db_name),
+    )
+
+
 def _reuse_key_matches(
     state,
     *,
@@ -484,10 +566,9 @@ def clone_databases(base_db, count, on_ready=None):
     fingerprint = xmlid_fingerprint = version_fingerprint = asset_fingerprint = None
     stale = []
     if config.reuse_clones():
-        fingerprint = _get_db_fingerprint(base_db)
-        xmlid_fingerprint = _get_xmlid_fingerprint(base_db)
-        version_fingerprint = _get_module_version_fingerprint(base_db)
-        asset_fingerprint = _get_asset_fingerprint(base_db)
+        fingerprint, xmlid_fingerprint, version_fingerprint, asset_fingerprint = (
+            _fetch_fingerprints(base_db)
+        )
         state = _load_clone_state()
         pool = [c for c in state.get("clone_names", []) if c.startswith(prefix)]
         if _reuse_key_matches(
@@ -560,14 +641,12 @@ def clone_databases(base_db, count, on_ready=None):
 
     # Save state for future reuse
     if config.reuse_clones():
-        if not fingerprint:
-            fingerprint = _get_db_fingerprint(base_db)
-        if not xmlid_fingerprint:
-            xmlid_fingerprint = _get_xmlid_fingerprint(base_db)
-        if not version_fingerprint:
-            version_fingerprint = _get_module_version_fingerprint(base_db)
-        if not asset_fingerprint:
-            asset_fingerprint = _get_asset_fingerprint(base_db)
+        if not (fingerprint and xmlid_fingerprint and version_fingerprint and asset_fingerprint):
+            fp, xfp, vfp, afp = _fetch_fingerprints(base_db)
+            fingerprint = fingerprint or fp
+            xmlid_fingerprint = xmlid_fingerprint or xfp
+            version_fingerprint = version_fingerprint or vfp
+            asset_fingerprint = asset_fingerprint or afp
         if fingerprint and xmlid_fingerprint and version_fingerprint and asset_fingerprint:
             _save_clone_state(
                 base_db,
@@ -617,9 +696,11 @@ def _fresh_clone(base_db, clone_names, on_ready=None):
     for proc in drop_procs:
         proc.wait()
 
-    # Phase 2: clone with bounded concurrency, hardlink each clone's filestore
-    # immediately, and notify on_ready so workers boot while cloning continues.
+    # Phase 2: bound ONLY PostgreSQL CREATE DATABASE concurrency via a semaphore
+    # so filestore hardlinking and worker startup (on_ready) run immediately in
+    # parallel without occupying a DB-clone slot.
     concurrency = min(len(clone_names), _get_clone_concurrency())
+    clone_sem = threading.Semaphore(concurrency)
     cancel_event = threading.Event()
     state_lock = threading.Lock()
     created = []
@@ -630,21 +711,24 @@ def _fresh_clone(base_db, clone_names, on_ready=None):
         nonlocal first_error, callback_error
         if cancel_event.is_set():
             return
-        proc = subprocess.Popen(
-            _create_database_cmd(base_db, clone_name),
-            env=env,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-        )
-        _stdout, stderr = proc.communicate()
-        if proc.returncode != 0:
-            err = stderr.decode().strip()
-            _logger.info("Cannot clone %s -> %s: %s", base_db, clone_name, err)
-            cancel_event.set()
-            with state_lock:
-                if first_error is None:
-                    first_error = err
-            return
+        with clone_sem:
+            if cancel_event.is_set():
+                return
+            proc = subprocess.Popen(
+                _create_database_cmd(base_db, clone_name),
+                env=env,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+            )
+            _stdout, stderr = proc.communicate()
+            if proc.returncode != 0:
+                err = stderr.decode().strip()
+                _logger.info("Cannot clone %s -> %s: %s", base_db, clone_name, err)
+                cancel_event.set()
+                with state_lock:
+                    if first_error is None:
+                        first_error = err
+                return
 
         with state_lock:
             created.append(clone_name)
@@ -661,7 +745,7 @@ def _fresh_clone(base_db, clone_names, on_ready=None):
 
     # Wait for all submitted clone tasks to finish before handling errors so no
     # psql/createdb subprocesses linger as zombies.
-    with ThreadPoolExecutor(max_workers=concurrency) as executor:
+    with ThreadPoolExecutor(max_workers=len(clone_names)) as executor:
         futures = [executor.submit(_clone_one, name) for name in clone_names]
         for fut in futures:
             fut.result()

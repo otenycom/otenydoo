@@ -12,13 +12,14 @@ from odoo.tests import TransactionCase, tagged
 class TestAuditIgnoredContainer(TransactionCase):
     """Verify messages inside an audit-ignored container are not audited."""
 
-    def setUp(self):
-        super().setUp()
-        self.log_model = self.env["oteny.audit.log"]
-        self.channel = self.env["discuss.channel"].create(
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.log_model = cls.env["oteny.audit.log"]
+        cls.channel = cls.env["discuss.channel"].create(
             {"name": "Audit container probe", "channel_type": "channel"}
         )
-        self.partner = self.env["res.partner"].create({"name": "Audit container parent"})
+        cls.partner = cls.env["res.partner"].create({"name": "Audit container parent"})
 
     def _audit_rows(self, message_id, change_type=None):
         domain = [("model_name", "=", "mail.message"), ("record_id", "=", message_id)]

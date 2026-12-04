@@ -25,6 +25,14 @@ def _name_of(data):
 
 @tagged("oteny_cloud_filestore", "post_install", "-at_install")
 class TestCloudFilestoreCopy(TransactionCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        # Only the rows of the test count: files of rows that exist already are never in the bucket.
+        cls.env["ir.attachment"].with_context(skip_res_field_check=True).search(
+            [("store_fname", "!=", False)]
+        ).cloud_local_only = True
+
     def setUp(self):
         super().setUp()
         self.fake = FakeCloudStore()
@@ -47,10 +55,6 @@ class TestCloudFilestoreCopy(TransactionCase):
         self.checklist = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.folder, ignore_errors=True)
         self.addCleanup(shutil.rmtree, self.checklist, ignore_errors=True)
-        # Only the rows of the test count: files of rows that exist already are never in the bucket.
-        self.env["ir.attachment"].with_context(skip_res_field_check=True).search(
-            [("store_fname", "!=", False)]
-        ).cloud_local_only = True
 
     def _row(self, data, local_only=False, in_bucket=True):
         """Save a file through the ORM; return its name. A local-only file never goes to the bucket."""

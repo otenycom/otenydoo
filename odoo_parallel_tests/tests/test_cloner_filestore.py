@@ -13,7 +13,7 @@ import tempfile
 from unittest.mock import patch
 
 from odoo.tests import tagged
-from odoo.tests.common import TransactionCase
+from odoo.tests.common import BaseCase
 
 from .. import cloner
 
@@ -43,7 +43,7 @@ class _FakeProc:
 
 
 @tagged("odoo_parallel_tests", "post_install", "-at_install", "test_cloner_filestore")
-class TestCloneFilestore(TransactionCase):
+class TestCloneFilestore(BaseCase):
     def setUp(self):
         super().setUp()
         self.root = tempfile.mkdtemp(prefix="hh-filestore-")

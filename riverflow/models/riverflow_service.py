@@ -1663,8 +1663,14 @@ class Service(models.Model):
             return {}, {}, {}
 
         legs_by_tpl = {}
-        for leg in self.env["riverflow.service.leg"].search([("service_id", "in", template_id_list)]):
-            legs_by_tpl.setdefault(leg.service_id.id, []).append(leg)
+        templates_with_legs = [
+            tpl.id for tpl in self.browse(template_id_list) if tpl.has_legs
+        ]
+        if templates_with_legs:
+            for leg in self.env["riverflow.service.leg"].search(
+                [("service_id", "in", templates_with_legs)]
+            ):
+                legs_by_tpl.setdefault(leg.service_id.id, []).append(leg)
 
         attachments_by_tpl = {}
         for attachment in self.env["ir.attachment"].search(
@@ -2985,7 +2991,7 @@ class ServiceLeg(models.Model):
             elif leg.supply_to:
                 name_parts.append(leg.supply_to)
 
-            if leg.service_id.deadline:
+            if leg.service_id.supply_date:
                 name_parts.append(leg.service_id.supply_date.strftime(Service.DATE_FORMAT))
 
             leg.name = " | ".join(name_parts)

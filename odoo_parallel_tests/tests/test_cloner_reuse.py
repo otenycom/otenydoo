@@ -1,10 +1,14 @@
 """Clone pool: reuse keyed on schema + XML-ID + module version + assets, not on count."""
 
 import contextlib
-from unittest.mock import patch
+import os
+import tempfile
+from unittest.mock import MagicMock, patch
 
 from odoo.tests import tagged
-from odoo.tests.common import TransactionCase
+from odoo.tests.common import BaseCase
+from odoo.tests.result import OdooTestResult
+from odoo.tests.suite import OdooSuite
 
 from .. import cloner, config as parallel_config, patch as parallel_patch
 from ..cloner import _reuse_key_matches, _reuse_miss_reasons
@@ -47,7 +51,7 @@ def _pool(existing, state=None):
 
 
 @tagged("odoo_parallel_tests", "post_install", "-at_install", "test_cloner_reuse")
-class TestCloneReuseKey(TransactionCase):
+class TestCloneReuseKey(BaseCase):
     """A value-only migration or asset change must miss the cache.
     A different worker count must NOT."""
 
@@ -218,26 +222,98 @@ class TestCloneReuseKey(TransactionCase):
         )
 
 
-@tagged("odoo_parallel_tests", "post_install", "-at_install", "test_cloner_reuse")
-class TestWorkerPatchGuards(TransactionCase):
-    """Worker at-install guard avoids spurious queue runs during module loading."""
+    def test_get_all_fingerprints_batches_four_hashes_in_one_psql_call(self):
+        fake_res = MagicMock(returncode=0, stdout="s1|x1|v1|a1\n")
+        with (
+            patch.object(cloner, "_get_pg_env", return_value={}),
+            patch.object(cloner, "_get_pg_args", return_value=[]),
+            patch.object(cloner.subprocess, "run", return_value=fake_res) as run,
+        ):
+            fps = cloner._get_all_fingerprints("cr-test")
+        self.assertEqual(fps, ("s1", "x1", "v1", "a1"))
+        run.assert_called_once()
 
-    def test_worker_skips_queue_during_at_install_phase(self):
-        sentinel = object()
+    def test_get_all_fingerprints_returns_nones_on_psql_failure(self):
+        fake_res = MagicMock(returncode=1, stdout="")
+        with (
+            patch.object(cloner, "_get_pg_env", return_value={}),
+            patch.object(cloner, "_get_pg_args", return_value=[]),
+            patch.object(cloner.subprocess, "run", return_value=fake_res),
+        ):
+            self.assertEqual(cloner._get_all_fingerprints("cr-test"), (None, None, None, None))
+
+
+@tagged("odoo_parallel_tests", "post_install", "-at_install", "test_cloner_reuse")
+class TestWorkerPatchGuards(BaseCase):
+    """Worker guards: skip at_install, fast-path waitpid/gc, and filter assets."""
+
+    def test_worker_skips_at_install_run_suite_completely(self):
         with (
             patch.dict("os.environ", {"ODOO_PARALLEL_QUEUE": "/tmp/fake-q"}),
             patch.object(parallel_patch, "_is_post_install_phase", return_value=False),
             patch.object(parallel_patch, "_worker_run") as worker_run,
-            patch.object(parallel_patch, "_original_run_suite", return_value=sentinel) as orig,
+            patch.object(parallel_patch, "_original_run_suite") as orig,
         ):
             res = parallel_patch._patched_run_suite(object(), global_report=None)
-        self.assertIs(res, sentinel)
+        self.assertIsInstance(res, OdooTestResult)
+        self.assertEqual(res.testsRun, 0)
         worker_run.assert_not_called()
-        orig.assert_called_once()
+        orig.assert_not_called()
+
+    def test_worker_short_circuits_at_install_make_suite(self):
+        with (
+            patch.dict("os.environ", {"ODOO_PARALLEL_QUEUE": "/tmp/fake-q"}),
+            patch.object(parallel_patch, "_original_make_suite") as orig,
+        ):
+            suite = parallel_patch._patched_make_suite(["crewradar"], position="at_install")
+        self.assertIsInstance(suite, OdooSuite)
+        self.assertEqual(suite.countTestCases(), 0)
+        orig.assert_not_called()
+
+    def test_waitpid_fast_path_skips_psutil_when_no_children(self):
+        import psutil
+
+        orig_children = psutil.Process.children
+        fake_orig = MagicMock(return_value=["fallback"])
+        try:
+            psutil.Process.children = fake_orig
+            parallel_patch._patch_fast_process_children()
+            proc = psutil.Process(os.getpid())
+            with patch.object(parallel_patch.os, "waitpid", side_effect=ChildProcessError):
+                self.assertEqual(proc.children(recursive=False), [])
+            fake_orig.assert_not_called()
+
+            with patch.object(parallel_patch.os, "waitpid", return_value=(0, 0)):
+                self.assertEqual(proc.children(recursive=False), ["fallback"])
+            fake_orig.assert_called_once()
+        finally:
+            psutil.Process.children = orig_children
+
+    def test_has_checklist_files_detects_empty_vs_populated(self):
+        with tempfile.TemporaryDirectory() as root:
+            missing = os.path.join(root, "checklist")
+            self.assertFalse(parallel_patch._has_checklist_files(missing))
+            os.makedirs(os.path.join(missing, "ab"))
+            self.assertFalse(parallel_patch._has_checklist_files(missing))
+            with open(os.path.join(missing, "ab", "abc123"), "wb") as f:
+                f.write(b"")
+            self.assertTrue(parallel_patch._has_checklist_files(missing))
+
+    def test_test_is_hoot_detects_hoot_tags_and_websuite(self):
+        class _HootTagged:
+            test_tags = {"hoot", "post_install"}
+            _testMethodName = "test_hoot_suites"
+
+        class _Regular:
+            test_tags = {"standard", "post_install"}
+            _testMethodName = "test_foo"
+
+        self.assertTrue(parallel_patch._test_is_hoot(_HootTagged()))
+        self.assertFalse(parallel_patch._test_is_hoot(_Regular()))
 
 
 @tagged("odoo_parallel_tests", "post_install", "-at_install", "test_cloner_strategy")
-class TestCloneStrategy(TransactionCase):
+class TestCloneStrategy(BaseCase):
     """PostgreSQL 15+ copies files; older servers keep createdb -T."""
 
     def test_file_copy_on_postgres_15_and_later(self):

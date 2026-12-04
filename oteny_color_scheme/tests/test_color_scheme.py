@@ -14,8 +14,10 @@ class TestColorScheme(HttpCase):
 
     def _open_web_client(self, theme, cookie=None):
         self.user.color_scheme = theme
-        self.authenticate("theme_user", "theme_user_pw")
-        if cookie:
+        for existing in list(self.opener.cookies):
+            if existing.name == "color_scheme":
+                self.opener.cookies.clear(existing.domain, existing.path, existing.name)
+        if cookie is not None:
             self.opener.cookies.set("color_scheme", cookie)
         response = self.url_open("/odoo")
         self.assertEqual(response.status_code, 200)
@@ -25,17 +27,16 @@ class TestColorScheme(HttpCase):
         self.assertEqual(response.cookies.get("color_scheme"), scheme)
         self.assertEqual("web.assets_web_dark" in response.text, scheme == "dark")
 
-    def test_dark_theme(self):
-        self.assertRenderedIn(self._open_web_client("dark"), "dark")
-
-    def test_light_theme_wins_over_a_dark_cookie(self):
-        self.assertRenderedIn(self._open_web_client("light", cookie="dark"), "light")
-
-    def test_system_follows_the_cookie(self):
-        self.assertRenderedIn(self._open_web_client("system", cookie="dark"), "dark")
-
-    def test_system_without_cookie_is_light(self):
-        self.assertRenderedIn(self._open_web_client("system"), "light")
+    def test_theme_and_cookie_rendering(self):
+        self.authenticate("theme_user", "theme_user_pw")
+        for label, theme, cookie, expected in (
+            ("dark_theme", "dark", None, "dark"),
+            ("light_wins_over_dark_cookie", "light", "dark", "light"),
+            ("system_follows_cookie", "system", "dark", "dark"),
+            ("system_without_cookie_is_light", "system", None, "light"),
+        ):
+            with self.subTest(case=label):
+                self.assertRenderedIn(self._open_web_client(theme, cookie=cookie), expected)
 
     def test_user_can_set_own_theme(self):
         # The Preferences dialog writes the field as the user.

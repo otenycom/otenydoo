@@ -9,6 +9,18 @@ from odoo.exceptions import ValidationError
 _logger = logging.getLogger(__name__)
 
 
+# Tokens inside a domain expression string that depend on the current user,
+# company, or wall-clock time-of-day and therefore cannot be cached across calls
+# in the registry-level ormcache.
+_UNCACHEABLE_DOMAIN_MARKERS = (
+    "user",
+    "company_id",
+    "company_ids",
+    "time.",
+    "datetime.datetime",
+)
+
+
 class AutoAddService(models.Model):
     _name = "riverflow.auto.add.service"
     _description = "Auto Add Service"
@@ -68,6 +80,47 @@ class AutoAddService(models.Model):
             else:
                 record.name = "New Auto Add Service"
 
+    @api.model_create_multi
+    def create(self, vals_list):
+        records = super().create(vals_list)
+        self.env.registry.clear_cache()
+        return records
+
+    def write(self, vals):
+        res = super().write(vals)
+        self.env.registry.clear_cache()
+        return res
+
+    def unlink(self):
+        res = super().unlink()
+        self.env.registry.clear_cache()
+        return res
+
+    @api.model
+    @tools.ormcache("model_name")
+    def _get_active_rule_specs(self, model_name):
+        """Return cached tuple of ``(rule_id, rule_name, template_id, domain_str)``
+        for active auto-add rules on ``model_name`` in ``_order`` order.
+
+        Invalidated on create/write/unlink of ``riverflow.auto.add.service`` and
+        ``riverflow.named.domain``.
+        """
+        rules = (
+            self.sudo()
+            .with_context(active_test=True)
+            .search_fetch(
+                [("applies_to_model", "=", model_name)],
+                ["name", "service_template_id", "domain_id"],
+            )
+        )
+        if not rules:
+            return ()
+        rules.mapped("domain_id").fetch(["domain"])
+        return tuple(
+            (r.id, r.name, r.service_template_id.id, r.domain_id.domain)
+            for r in rules
+        )
+
     @api.model
     def _eval_context(self):
         return {
@@ -88,56 +141,6 @@ class AutoAddService(models.Model):
         return new_services
 
     @staticmethod
-    def _split_top_and_leaves(tokens):
-        """Extract top-level implicit/explicit AND leaves from normalized Domain tokens.
-
-        Returns ``(leaves, has_complex, mentions_active)``. Any OR (``|``) or
-        NOT (``!``) sub-expression sets ``has_complex = True`` while top-level
-        AND siblings are still collected for safe pre-filtering.
-        """
-        leaves = []
-        has_complex = False
-        mentions_active = any(
-            isinstance(t, (tuple, list)) and len(t) == 3 and t[0] == "active"
-            for t in tokens
-        )
-        n = len(tokens)
-
-        def _skip(idx):
-            if idx >= n:
-                return n
-            tok = tokens[idx]
-            if tok in ("&", "|"):
-                return _skip(_skip(idx + 1))
-            if tok == "!":
-                return _skip(idx + 1)
-            return idx + 1
-
-        def _consume(idx):
-            nonlocal has_complex
-            if idx >= n:
-                return n
-            tok = tokens[idx]
-            if tok == "&":
-                return _consume(_consume(idx + 1))
-            if tok == "|":
-                has_complex = True
-                return _skip(_skip(idx + 1))
-            if tok == "!":
-                has_complex = True
-                return _skip(idx + 1)
-            if isinstance(tok, (tuple, list)) and len(tok) == 3:
-                leaves.append(tok)
-            else:
-                has_complex = True
-            return idx + 1
-
-        idx = 0
-        while idx < n:
-            idx = _consume(idx)
-        return leaves, has_complex, mentions_active
-
-    @staticmethod
     def _compile_simple_leaf(model_fields, leaf):
         """Compile a simple stored scalar/Many2one domain leaf into a Python predicate.
 
@@ -153,7 +156,7 @@ class AutoAddService(models.Model):
         if not isinstance(field_name, str) or "." in field_name:
             return None
         field = model_fields.get(field_name)
-        if not field or not field.store:
+        if not field or not field.store or field.search:
             return None
 
         ftype = field.type
@@ -174,8 +177,8 @@ class AutoAddService(models.Model):
                     return lambda rec, f=field_name: bool(rec[f].id)
                 if isinstance(value, int) and not isinstance(value, bool):
                     if op == "=":
-                        return lambda rec, f=field_name, v=value: rec[f].id == v
-                    return lambda rec, f=field_name, v=value: rec[f].id != v
+                        return lambda rec, f=field_name, v=value: bool(rec[f].id) and rec[f].id == v
+                    return lambda rec, f=field_name, v=value: (not rec[f].id) or rec[f].id != v
                 return None
             if op == "in" and isinstance(value, (list, tuple, set)):
                 ids = set()
@@ -231,46 +234,225 @@ class AutoAddService(models.Model):
 
         return None
 
-    def _match_subjects_for_domain(self, model_name, subjects_sudo, domain):
-        """Return set of subject IDs matching ``domain`` on ``model_name``.
+    @classmethod
+    def _compile_leaf(cls, env, model_name, leaf):
+        """Compile a domain leaf into ``predicate(record) -> bool``, or ``None``.
 
-        Evaluates top-level AND simple stored predicates in Python from the ORM
-        cache first:
-        - If all leaves are simple, returns immediately with zero SQL queries.
-        - If pre-filtering leaves zero candidates, short-circuits with zero SQL.
-        - Otherwise falls back to a single SQL search limited to the surviving
-          candidate IDs.
+        Handles direct stored fields via ``_compile_simple_leaf`` as well as
+        dotted paths where every intermediate hop is a stored ``Many2one``
+        (matching Odoo 19's ``m2o any sub_domain`` semantics: an empty Many2one
+        hop evaluates to ``False``).
         """
-        Model = self.env[model_name].sudo()
-        tokens = list(domain)
-        leaves, has_complex, mentions_active = self._split_top_and_leaves(tokens)
+        if leaf in ((1, "=", 1), [1, "=", 1]):
+            return lambda _rec: True
+        if leaf in ((0, "=", 1), [0, "=", 1]):
+            return lambda _rec: False
+        if not isinstance(leaf, (tuple, list)) or len(leaf) != 3:
+            return None
+        field_expr, op, value = leaf
+        if not isinstance(field_expr, str):
+            return None
+        Model = env[model_name]
+        if "." not in field_expr:
+            return cls._compile_simple_leaf(Model._fields, leaf)
 
-        predicates = []
+        parts = field_expr.split(".")
+        hop_fields = []
+        cur_model = Model
+        for hop in parts[:-1]:
+            field = cur_model._fields.get(hop)
+            if not field or not field.store or field.search or field.type != "many2one":
+                return None
+            hop_fields.append(hop)
+            cur_model = env[field.comodel_name]
+
+        final_pred = cls._compile_simple_leaf(cur_model._fields, (parts[-1], op, value))
+        if final_pred is None:
+            return None
+
+        hops = tuple(hop_fields)
+        if len(hops) == 1:
+            hop0 = hops[0]
+
+            def _pred_one_hop(rec, h=hop0, fp=final_pred):
+                rel = rec[h]
+                return bool(rel.id) and fp(rel)
+
+            return _pred_one_hop
+
+        def _pred_multi_hop(rec, hs=hops, fp=final_pred):
+            cur = rec
+            for h in hs:
+                cur = cur[h]
+                if not cur.id:
+                    return False
+            return fp(cur)
+
+        return _pred_multi_hop
+
+    @classmethod
+    def _compile_tokens(cls, env, model_name, tokens):
+        """Compile normalized prefix domain tokens into a tri-state evaluator.
+
+        Returns ``(eval_fn, mentions_active)`` where ``eval_fn(record)`` returns:
+        - ``True``  — record definitely matches (no SQL needed)
+        - ``False`` — record definitely does not match (no SQL needed)
+        - ``None``  — unresolved (e.g. ``any`` on One2many or unstored field),
+                      so the caller falls back to SQL for this record only.
+
+        Uses Kleene three-valued logic for ``&``, ``|``, and ``!`` so known
+        branches short-circuit unresolved siblings (e.g. ``True | UNKNOWN`` is
+        ``True`` and ``False & UNKNOWN`` is ``False``).
+        """
+        mentions_active = any(
+            isinstance(t, (tuple, list)) and len(t) == 3 and t[0] == "active"
+            for t in tokens
+        )
+        n = len(tokens)
+        if n == 0:
+            return (lambda _rec: True), mentions_active
+
+        def _unknown(_rec):
+            return None
+
+        def _make_and(left, right):
+            def _eval_and(rec):
+                lv = left(rec)
+                if lv is False:
+                    return False
+                rv = right(rec)
+                if rv is False:
+                    return False
+                if lv is True and rv is True:
+                    return True
+                return None
+
+            return _eval_and
+
+        def _make_or(left, right):
+            def _eval_or(rec):
+                lv = left(rec)
+                if lv is True:
+                    return True
+                rv = right(rec)
+                if rv is True:
+                    return True
+                if lv is False and rv is False:
+                    return False
+                return None
+
+            return _eval_or
+
+        def _make_not(inner):
+            def _eval_not(rec):
+                val = inner(rec)
+                return None if val is None else (not val)
+
+            return _eval_not
+
+        def _parse(idx):
+            if idx >= n:
+                return _unknown, n
+            tok = tokens[idx]
+            if tok == "&":
+                left, next_idx = _parse(idx + 1)
+                right, end_idx = _parse(next_idx)
+                return _make_and(left, right), end_idx
+            if tok == "|":
+                left, next_idx = _parse(idx + 1)
+                right, end_idx = _parse(next_idx)
+                return _make_or(left, right), end_idx
+            if tok == "!":
+                inner, end_idx = _parse(idx + 1)
+                return _make_not(inner), end_idx
+            pred = cls._compile_leaf(env, model_name, tok)
+            return (pred if pred is not None else _unknown), idx + 1
+
+        exprs = []
+        idx = 0
+        while idx < n:
+            expr, idx = _parse(idx)
+            exprs.append(expr)
+
+        combined = exprs[0]
+        for extra in exprs[1:]:
+            combined = _make_and(combined, extra)
+        return combined, mentions_active
+
+    @api.model
+    @tools.ormcache("model_name", "domain_str", "today_key")
+    def _compile_cached_domain(self, model_name, domain_str, today_key):
+        """Parse and compile a context-independent domain string once per day.
+
+        Returns ``(tokens_tuple, eval_fn, mentions_active)``. None of the
+        returned objects capture ``self``, ``env``, or any recordset.
+        """
+        domain = Domain(safe_eval(domain_str, self._eval_context()))
+        tokens = tuple(domain)
+        eval_fn, mentions_active = self._compile_tokens(self.env, model_name, tokens)
+        return tokens, eval_fn, mentions_active
+
+    @api.model
+    def _get_compiled_domain(self, model_name, domain_str, rule_name, eval_context=None):
+        """Return ``(tokens, eval_fn, mentions_active)`` using ormcache when safe."""
+        cacheable = bool(domain_str) and not any(
+            marker in domain_str for marker in _UNCACHEABLE_DOMAIN_MARKERS
+        )
+        try:
+            if cacheable:
+                today_key = (
+                    tools.safe_eval.datetime.date.today().isoformat()
+                    if "datetime" in domain_str
+                    else ""
+                )
+                return self._compile_cached_domain(model_name, domain_str, today_key)
+            ctx = eval_context if eval_context is not None else self._eval_context()
+            domain = Domain(safe_eval(domain_str, ctx))
+            tokens = tuple(domain)
+            eval_fn, mentions_active = self._compile_tokens(self.env, model_name, tokens)
+            return tokens, eval_fn, mentions_active
+        except Exception as e:
+            raise ValidationError(f"Error evaluating domain for rule {rule_name}: {e}")
+
+    def _eval_compiled_domain(self, model_name, subjects_sudo, tokens, eval_fn, mentions_active):
+        """Evaluate a compiled domain against ``subjects_sudo`` with SQL fallback."""
+        Model = self.env[model_name].sudo()
+        candidates = subjects_sudo
         if (
             not mentions_active
             and "active" in Model._fields
             and self.env.context.get("active_test", True)
         ):
-            predicates.append(lambda rec: bool(rec["active"]))
-
-        for leaf in leaves:
-            pred = self._compile_simple_leaf(Model._fields, leaf)
-            if pred is None:
-                has_complex = True
-            else:
-                predicates.append(pred)
-
-        candidates = subjects_sudo
-        for pred in predicates:
-            candidates = candidates.filtered(pred)
+            candidates = candidates.filtered(lambda rec: bool(rec["active"]))
             if not candidates:
                 return set()
 
-        if not has_complex:
-            return set(candidates.ids)
+        matched = set()
+        unknown_ids = []
+        for rec in candidates:
+            verdict = eval_fn(rec)
+            if verdict is True:
+                matched.add(rec.id)
+            elif verdict is None:
+                unknown_ids.append(rec.id)
 
-        combined_domain = tokens + [("id", "in", candidates.ids)]
-        return set(Model.search(combined_domain).ids)
+        if unknown_ids:
+            matched.update(Model.search(list(tokens) + [("id", "in", unknown_ids)]).ids)
+        return matched
+
+    def _match_subjects_for_domain(self, model_name, subjects_sudo, domain):
+        """Return set of subject IDs matching ``domain`` on ``model_name``.
+
+        Evaluates compilable boolean expressions (``&``, ``|``, ``!``, stored
+        fields, and stored ``Many2one`` dotted paths) in Python from the ORM
+        cache first, falling back to a single SQL search only for records whose
+        match remains unresolved (e.g. ``any`` on One2many or unstored fields).
+        """
+        tokens = tuple(domain if isinstance(domain, Domain) else Domain(domain))
+        eval_fn, mentions_active = self._compile_tokens(self.env, model_name, tokens)
+        return self._eval_compiled_domain(
+            model_name, subjects_sudo, tokens, eval_fn, mentions_active
+        )
 
     @api.model
     def auto_add_services(self, subjects):
@@ -290,54 +472,44 @@ class AutoAddService(models.Model):
         TODO: also make this a log_entry.applicable_auto_add_service_ids field, so that log entry services_ids can take 
         a  dependency on applicable_auto_add_service_ids.domain to make this more responsive
         """
-        # Force active_test=True so deactivated rules are never evaluated,
-        # even when the calling compute method runs with active_test=False
-        # leaked from the ORM's trigger traversal context.
-        auto_add_rules = self.with_context(active_test=True).search(
-            [
-                ("applies_to_model", "=", model),
-            ]
-        )
-        if not auto_add_rules:
+        # Cached active rule specs (always queried with active_test=True inside
+        # _get_active_rule_specs, immune to active_test=False ORM context leaks).
+        rule_specs = self._get_active_rule_specs(model)
+        if not rule_specs:
             return
 
-        eval_context = self._eval_context()
         # Prefetch subjects once as sudo for cached predicate checks
         subjects_sudo = self.env[model].sudo().browse(subjects.ids)
 
-        # Parse and deduplicate rule domains: many rules share identical domain
-        # strings (e.g. 27 log-entry rules share ~10 distinct domains), so
-        # evaluating each unique domain once avoids redundant SQL queries.
-        rule_domains = {}
-        unique_domains = {}
-        for auto_add_rule in auto_add_rules:
-            domain_str = auto_add_rule.domain
-            if domain_str in unique_domains:
-                rule_domains[auto_add_rule] = domain_str
+        # Deduplicate rule domains (many rules share identical domain strings,
+        # e.g. 27 log-entry rules share ~10 distinct domains) and reuse cached
+        # compiled evaluators across calls.
+        eval_context = None
+        domain_matching_ids = {}
+        for _rule_id, rule_name, _template_id, domain_str in rule_specs:
+            if domain_str in domain_matching_ids:
                 continue
-            try:
-                domain = safe_eval(domain_str, eval_context)
-                unique_domains[domain_str] = Domain(domain)
-                rule_domains[auto_add_rule] = domain_str
-            except Exception as e:
-                raise ValidationError(f"Error evaluating domain for rule {auto_add_rule.name}: {e}")
-
-        domain_matching_ids = {
-            domain_str: self._match_subjects_for_domain(model, subjects_sudo, domain)
-            for domain_str, domain in unique_domains.items()
-        }
+            if eval_context is None and any(
+                marker in (domain_str or "") for marker in _UNCACHEABLE_DOMAIN_MARKERS
+            ):
+                eval_context = self._eval_context()
+            tokens, eval_fn, mentions_active = self._get_compiled_domain(
+                model, domain_str, rule_name, eval_context=eval_context
+            )
+            domain_matching_ids[domain_str] = self._eval_compiled_domain(
+                model, subjects_sudo, tokens, eval_fn, mentions_active
+            )
 
         new_services = []
-        for subject in subjects.sorted("id"):
-            sid = subject.id
-            for auto_add_rule, domain_str in rule_domains.items():
+        for sid in sorted(subjects.ids):
+            for rule_id, _rule_name, template_id, domain_str in rule_specs:
                 if sid in domain_matching_ids[domain_str]:
                     new_services.append(
                         {
                             "res_id": sid,
-                            "res_model": subject._name,
-                            "created_by_auto_add_service_id": auto_add_rule.id,
-                            "template_id": auto_add_rule.service_template_id.id,
+                            "res_model": model,
+                            "created_by_auto_add_service_id": rule_id,
+                            "template_id": template_id,
                         }
                     )
 
@@ -374,17 +546,27 @@ class AutoAddService(models.Model):
         # a specific card must not return when its lifecycle state is
         # re-entered.
         Service = self.with_context(active_test=False).env["riverflow.service"]
+        dedup_fields = [
+            "workflow_id",
+            "is_open",
+            "created_by_auto_add_service_id",
+            "res_model",
+            "res_id",
+            "auto_add_context_ref",
+        ]
         current_service_keys = set()
         for candidate_model, candidate_ids in candidate_ids_by_model.items():
-            for s in Service.search(
+            existing = Service.search_fetch(
                 [
                     ("res_id", "in", list(candidate_ids)),
                     ("res_model", "=", candidate_model),
                     ("created_by_auto_add_service_id", "!=", False),
                     # A service a compute retired is not a handled occasion.
                     ("to_be_deleted", "=", False),
-                ]
-            ):
+                ],
+                dedup_fields,
+            )
+            for s in existing:
                 if s.workflow_id.enforce_single_open and not s.is_open:
                     continue
                 current_service_keys.add(
@@ -409,6 +591,8 @@ class AutoAddService(models.Model):
             )
             not in current_service_keys
         ]
+        if not to_create:
+            return
 
         # Single-open guard: for workflows that enforce one open service per
         # subject, drop any candidate whose subject already has an open service
@@ -453,9 +637,9 @@ class AutoAddService(models.Model):
             return to_create
         Service = self.env["riverflow.service"]
         template_ids = {c["template_id"] for c in to_create}
-        workflow_by_template = {
-            t.id: t.workflow_id for t in Service.browse(template_ids)
-        }
+        templates = Service.browse(template_ids)
+        templates.fetch(["workflow_id"])
+        workflow_by_template = {t.id: t.workflow_id for t in templates}
         enforcing = {
             wf.id
             for wf in workflow_by_template.values()
@@ -470,13 +654,14 @@ class AutoAddService(models.Model):
 
         open_existing = set()
         for candidate_model, candidate_ids in candidate_ids_by_model.items():
-            for s in Service.with_context(active_test=False).search(
+            for s in Service.with_context(active_test=False).search_fetch(
                 [
                     ("res_id", "in", list(candidate_ids)),
                     ("res_model", "=", candidate_model),
                     ("workflow_id", "in", list(enforcing)),
                     ("is_open", "=", True),
-                ]
+                ],
+                ["workflow_id", "res_model", "res_id"],
             ):
                 open_existing.add((s.workflow_id.id, s.res_model, s.res_id))
 

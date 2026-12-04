@@ -27,8 +27,33 @@ from .queue import claim_next, create_queue, remaining
 
 _logger = logging.getLogger(__name__)
 
-# The original run_suite function, saved before patching
+# The original functions, saved before patching
 _original_run_suite = None
+_original_make_suite = None
+
+# Whether the most recent post_install suite built by master contains a HOOT
+# test (used to skip building web.assets_unit_tests* on non-HOOT runs).
+_suite_has_hoot = None
+
+# Asset bundles that are never required during standard tour / HOOT pregen
+# (Odoo still builds any missing bundle lazily on demand if a test requests it).
+_ALWAYS_SKIP_PREGEN_BUNDLES = frozenset(
+    {
+        "web.tests_assets",
+        "web.__assets_tests_call__",
+        "api_doc.assets",
+        "snailmail.report_assets_snailmail",
+        "spreadsheet.public_spreadsheet",
+        "web.assets_web_dark",
+        "mail.assets_public",
+    }
+)
+_HOOT_PREGEN_BUNDLES = frozenset(
+    {
+        "web.assets_unit_tests",
+        "web.assets_unit_tests_setup",
+    }
+)
 
 # Matches Odoo's test failure log lines produced by OdooTestResult.logError:
 #   TIMESTAMP PID ERROR DB LOGGER: FAIL: TestClass.test_method
@@ -350,23 +375,89 @@ def _parallel_run(suite, global_report):
 # ---------------------------------------------------------------------------
 
 
+def _test_is_hoot(test):
+    """True when ``test`` is a HOOT JS unit test case."""
+    tags = getattr(test, "test_tags", None) or ()
+    if "hoot" in tags:
+        return True
+    cls_name = type(test).__name__.lower()
+    if "hoot" in cls_name or "websuite" in cls_name:
+        return True
+    method = getattr(test, "_testMethodName", "")
+    return method in ("test_unit_desktop", "test_unit_mobile")
+
+
+def _patched_make_suite(module_names, position="at_install"):
+    """
+    Drop-in replacement for odoo.tests.loader.make_suite.
+
+    - In worker mode, short-circuits at_install discovery completely: master
+      already ran at_install tests before cloning, so skipping discovery avoids
+      importing every installed module's tests package during load_module_graph.
+    - In master mode, records whether the post_install suite contains any HOOT
+      tests so asset pregeneration can skip HOOT-only bundles on non-HOOT runs.
+    """
+    global _suite_has_hoot
+
+    if os.environ.get("ODOO_PARALLEL_QUEUE") and position == "at_install":
+        from odoo.tests.suite import OdooSuite
+
+        return OdooSuite()
+
+    suite = _original_make_suite(module_names, position=position)
+    if not os.environ.get("ODOO_PARALLEL_QUEUE") and position == "post_install":
+        _suite_has_hoot = any(_test_is_hoot(test) for test in suite)
+    return suite
+
+
+def _fast_worker_exit(result):
+    """Flush logs/streams, close DB pools, and exit worker immediately.
+
+    Avoids Werkzeug's 0.5s BaseServer.serve_forever shutdown poll and Python
+    interpreter teardown lag across all workers after every test has finished.
+    """
+    try:
+        from odoo import sql_db
+
+        sql_db.close_all()
+    except Exception:
+        pass
+    try:
+        logging.shutdown()
+    except Exception:
+        pass
+    try:
+        sys.stdout.flush()
+        sys.stderr.flush()
+    except Exception:
+        pass
+    os._exit(0 if result.wasSuccessful() else 1)
+
+
 def _patched_run_suite(suite, global_report=None):
     """
     Drop-in replacement for odoo.tests.loader.run_suite.
 
     Three paths:
-    1. Worker mode (ODOO_PARALLEL_QUEUE set): pull classes from the queue
+    1. Worker mode (ODOO_PARALLEL_QUEUE set):
+       - Post-install: pull classes from the queue (and fast-exit if enabled)
+       - At-install: return empty OdooTestResult (master already ran at_install)
     2. Post-install phase with multiple classes: parallelize
     3. Everything else: run sequentially with the original function
     """
     # Path 1: worker subprocess — pull post-install classes from the shared queue.
-    # Ignore at-install calls during module loading so workers do not log a
-    # spurious "ran 0 tests from 0 classes" or overwrite their result JSON early.
+    # Skip at-install tests completely in workers: master already ran them before
+    # cloning the database, so re-running them in every worker wastes boot time.
     queue_dir = os.environ.get("ODOO_PARALLEL_QUEUE")
     if queue_dir:
         if _is_post_install_phase():
-            return _worker_run(suite, queue_dir, global_report)
-        return _original_run_suite(suite, global_report=global_report)
+            result = _worker_run(suite, queue_dir, global_report)
+            if os.environ.get("ODOO_PARALLEL_FAST_EXIT") == "1":
+                _fast_worker_exit(result)
+            return result
+        from odoo.tests.result import OdooTestResult
+
+        return OdooTestResult(global_report=global_report)
 
     # Path 2: master, post-install, conditions met — parallelize
     if _is_post_install_phase() and _should_parallelize(suite):
@@ -399,15 +490,127 @@ def _patch_skip_asset_pregen():
     IrQweb._pregenerate_assets_bundles = _skip_pregenerate
 
 
+def _patch_fast_asset_pregen():
+    """Speed up master asset bundle pregeneration during tests.
+
+    1. Skip pure-Python rjsmin minification in JavascriptAsset.minify (append a
+       trailing newline so line comments cannot eat the bundle's ';\\n' joiner).
+    2. Skip bundles that are unused by standard tours/HOOT (and skip HOOT unit
+       test bundles when the post-install suite has no HOOT test). Odoo still
+       generates any skipped bundle lazily on demand if a test requests it.
+
+    Set ODOO_PARALLEL_FULL_ASSETS=1 to keep stock Odoo asset pregeneration.
+    """
+    if os.environ.get("ODOO_PARALLEL_FULL_ASSETS", "").lower() in ("1", "true", "yes"):
+        return
+
+    from odoo.addons.base.models.assetsbundle import JavascriptAsset
+    from odoo.addons.base.models.ir_qweb import IrQweb
+
+    def _unminified_js(self):
+        return self.with_header(self.content + "\n")
+
+    JavascriptAsset.minify = _unminified_js
+
+    orig_get_bundles = IrQweb._get_bundles_to_pregenarate
+
+    def _filtered_bundles(self):
+        js_bundles, css_bundles = orig_get_bundles(self)
+        skip = set(_ALWAYS_SKIP_PREGEN_BUNDLES)
+        if _suite_has_hoot is False:
+            skip |= _HOOT_PREGEN_BUNDLES
+        return (js_bundles - skip, css_bundles - skip)
+
+    IrQweb._get_bundles_to_pregenarate = _filtered_bundles
+
+
+def _has_checklist_files(checklist_dir):
+    """True when Odoo's filestore ``checklist/`` directory contains any file."""
+    if not os.path.isdir(checklist_dir):
+        return False
+    try:
+        with os.scandir(checklist_dir) as top:
+            for entry in top:
+                if entry.is_file(follow_symlinks=False):
+                    return True
+                if entry.is_dir(follow_symlinks=False):
+                    with os.scandir(entry.path) as sub:
+                        for sub_entry in sub:
+                            if sub_entry.is_file(follow_symlinks=False):
+                                return True
+    except OSError:
+        return True
+    return False
+
+
+def _patch_fast_gc_filestore():
+    """Skip TransactionCase._gc_filestore DB cursor open when checklist/ is empty."""
+    from odoo import tools
+    from odoo.tests.common import TransactionCase, get_db_name
+
+    orig_gc = TransactionCase._gc_filestore.__func__
+
+    @classmethod
+    def _fast_gc_filestore(cls):
+        db_name = get_db_name()
+        if db_name:
+            checklist_dir = os.path.join(tools.config.filestore(db_name), "checklist")
+            if not _has_checklist_files(checklist_dir):
+                return
+        orig_gc(cls)
+
+    TransactionCase._gc_filestore = _fast_gc_filestore
+
+
+def _patch_fast_process_children():
+    """Fast-path psutil.Process.children() for the worker's own PID on POSIX.
+
+    Odoo's BaseCase.setUpClass registers check_remaining_processes() as a class
+    cleanup, which calls psutil.Process().children(recursive=False) after every
+    test class. On macOS that scans every PID on the host via sysctl (~170ms
+    under 14-worker contention). Checking os.waitpid(-1, os.WNOHANG) first
+    proves in <1us via ChildProcessError(ECHILD) that this worker has zero
+    child processes, falling back to psutil only if a live child exists.
+    """
+    if not (hasattr(os, "waitpid") and hasattr(os, "WNOHANG")):
+        return
+    try:
+        import psutil
+    except ImportError:
+        return
+
+    orig_children = psutil.Process.children
+
+    def _fast_children(self, recursive=False):
+        if self.pid == os.getpid():
+            while True:
+                try:
+                    pid, _status = os.waitpid(-1, os.WNOHANG)
+                except ChildProcessError:
+                    return []
+                if pid == 0:
+                    return orig_children(self, recursive=recursive)
+        return orig_children(self, recursive=recursive)
+
+    psutil.Process.children = _fast_children
+
+
 def _apply():
-    global _original_run_suite
+    global _original_run_suite, _original_make_suite
 
     from odoo.tests import loader
 
     _original_run_suite = loader.run_suite
+    _original_make_suite = loader.make_suite
     loader.run_suite = _patched_run_suite
+    loader.make_suite = _patched_make_suite
     if os.environ.get("ODOO_PARALLEL_SKIP_ASSET_PREGEN") == "1":
         _patch_skip_asset_pregen()
+    else:
+        _patch_fast_asset_pregen()
+    if os.environ.get("ODOO_PARALLEL_QUEUE"):
+        _patch_fast_process_children()
+        _patch_fast_gc_filestore()
     _logger.info(
         "Parallel test runner patch applied (mode: %s, workers: %d)",
         config.get_parallel_mode(),

@@ -10,14 +10,15 @@ class TestAuditLogRemark(TransactionCase):
     process did, for example the transition a user ran. It is written like every
     other audit row, but it holds no field value."""
 
-    def setUp(self):
-        super().setUp()
-        self.log_model = self.env["oteny.audit.log"]
-        self.ref_model = self.env["oteny.audit.log.ref"]
-        self.aggregated_model = self.env["oteny.audit.log.aggregated"]
-        self.parent = self.env["oteny.audit.test.parent"].create({"name": "Remark Parent"})
-        self.child = self.env["oteny.audit.test.child"].create({"name": "Remark Child", "parent_id": self.parent.id})
-        end_transaction(self.env)
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.log_model = cls.env["oteny.audit.log"]
+        cls.ref_model = cls.env["oteny.audit.log.ref"]
+        cls.aggregated_model = cls.env["oteny.audit.log.aggregated"]
+        cls.parent = cls.env["oteny.audit.test.parent"].create({"name": "Remark Parent"})
+        cls.child = cls.env["oteny.audit.test.child"].create({"name": "Remark Child", "parent_id": cls.parent.id})
+        end_transaction(cls.env)
 
     def _remarks(self, record):
         return self.log_model.search(

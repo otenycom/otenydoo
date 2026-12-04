@@ -14,7 +14,7 @@ from ..tools.cloud_store import CloudStore, CloudStoreError, CloudStoreUnavailab
 from .common import live_run_prefix, live_store_config
 
 
-@tagged("oteny_cloud_filestore", "post_install", "-at_install")
+@tagged("post_install", "-at_install", "-standard", "test_cloud_filestore_live")
 class TestCloudStoreLive(BaseCase):
     """Talks to the live test bucket; skipped when no test INI is configured."""
 

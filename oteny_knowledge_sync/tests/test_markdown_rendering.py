@@ -1,12 +1,12 @@
 """Tests for markdown_utils.markdown_to_html entity and escaping behavior."""
 
-from odoo.tests import TransactionCase, tagged
+from odoo.tests import BaseCase, tagged
 
 from ..tools.markdown_utils import markdown_to_html
 
 
 @tagged("oteny_knowledge_sync", "post_install", "-at_install", "test_markdown_rendering")
-class TestMarkdownRendering(TransactionCase):
+class TestMarkdownRendering(BaseCase):
     """Verify OdooHTMLRenderer decodes CommonMark entities once without double-escaping
     and keeps raw HTML tags and code spans/blocks safely escaped."""
 

@@ -9,7 +9,7 @@ from ..tools.cloud_store import CloudStore
 from .common import live_run_prefix, live_store_config, patch_read_cache
 
 
-@tagged("oteny_cloud_filestore", "post_install", "-at_install")
+@tagged("post_install", "-at_install", "-standard", "test_cloud_filestore_live")
 class TestEndToEndLive(TransactionCase):
     """The whole module against the live test bucket, with the real CloudStore.
 

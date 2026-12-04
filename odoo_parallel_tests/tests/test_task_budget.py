@@ -4,13 +4,13 @@ import os
 import tempfile
 
 from odoo.tests import tagged
-from odoo.tests.common import TransactionCase
+from odoo.tests.common import BaseCase
 
 from .. import tasks
 
 
 @tagged("odoo_parallel_tests", "post_install", "-at_install", "test_task_budget")
-class TestTaskBudget(TransactionCase):
+class TestTaskBudget(BaseCase):
     def _write(self, path, text):
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "w") as f:

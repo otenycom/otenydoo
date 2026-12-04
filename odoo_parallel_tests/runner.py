@@ -14,11 +14,17 @@ import os
 import subprocess
 import sys
 import threading
+import time
 
 _logger = logging.getLogger(__name__)
 
 # Workers that exceed this timeout are killed
 WORKER_TIMEOUT = 600  # 10 minutes
+
+# Batch thresholds for live worker output streaming (reduces stdout lock/flush
+# contention across 14+ reader threads while keeping live output responsive).
+_STREAM_FLUSH_BYTES = 4096
+_STREAM_FLUSH_INTERVAL = 0.05  # seconds
 
 # Shared lock so lines from concurrent workers don't interleave on stdout
 _stdout_lock = threading.Lock()
@@ -28,13 +34,40 @@ def _stream_worker_output(proc, out_fh, prefix):
     """
     Read a worker's stdout line by line, writing each line to both the log
     file and the master console so progress is visible in real time.
+    Batches master stdout writes/flushes under _stdout_lock while flushing
+    immediately on errors/failures and at EOF.
     Runs in a daemon thread; exits when the worker process closes its stdout.
     """
+    buf = []
+    buf_len = 0
+    last_flush = time.monotonic()
+
+    def _flush_buf():
+        nonlocal buf_len, last_flush
+        if not buf:
+            return
+        chunk = "".join(buf)
+        buf.clear()
+        buf_len = 0
+        last_flush = time.monotonic()
+        with _stdout_lock:
+            sys.stdout.write(chunk)
+            sys.stdout.flush()
+
     for line in proc.stdout:
         out_fh.write(line)
-        with _stdout_lock:
-            sys.stdout.write(prefix + line)
-            sys.stdout.flush()
+        prefixed = prefix + line
+        buf.append(prefixed)
+        buf_len += len(prefixed)
+        if (
+            buf_len >= _STREAM_FLUSH_BYTES
+            or (time.monotonic() - last_flush) >= _STREAM_FLUSH_INTERVAL
+            or " ERROR " in line
+            or " FAIL:" in line
+        ):
+            _flush_buf()
+
+    _flush_buf()
     out_fh.flush()
 
 
@@ -114,6 +147,7 @@ def spawn_worker(index, clone_db, queue_dir, tmpdir, extra_env=None):
     env["ODOO_PARALLEL_WORKER"] = str(index)
     env["ODOO_PARALLEL_RESULT"] = result_path
     env["ODOO_TEST_PARALLEL"] = "never"
+    env.setdefault("ODOO_PARALLEL_FAST_EXIT", "1")
     if extra_env:
         env.update(extra_env)
 

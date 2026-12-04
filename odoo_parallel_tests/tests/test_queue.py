@@ -5,7 +5,7 @@ import shutil
 import tempfile
 
 from odoo.tests import tagged
-from odoo.tests.common import TransactionCase
+from odoo.tests.common import BaseCase
 
 from .. import queue
 from ..discovery import order_classes_longest_first
@@ -18,7 +18,7 @@ class _FakeClass:
 
 
 @tagged("odoo_parallel_tests", "post_install", "-at_install", "test_queue")
-class TestWorkQueue(TransactionCase):
+class TestWorkQueue(BaseCase):
     def setUp(self):
         super().setUp()
         self.tmpdir = tempfile.mkdtemp(prefix="hh-queue-")

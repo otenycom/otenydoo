@@ -25,6 +25,12 @@ class TestCloudFilestoreJobs(TransactionCase):
         cls.params = cls.env["ir.config_parameter"].sudo()
         cls.params.set_param("oteny_cloud_filestore.alert_channel_id", str(cls.channel.id))
         cls.params.set_param("oteny_cloud_filestore.outage_since", "")
+        # Pre-existing DB attachments are not in FakeCloudStore (and _filestore is
+        # patched to an empty temp dir): clear their store_fname inside the test
+        # transaction so _cloud_filestore_download_all only visits test attachments.
+        cls.env.flush_all()
+        cls.env.cr.execute("UPDATE ir_attachment SET store_fname = NULL WHERE store_fname IS NOT NULL")
+        cls.attachment.invalidate_model(["store_fname"])
 
     def setUp(self):
         super().setUp()
@@ -366,9 +372,7 @@ class TestCloudFilestoreJobs(TransactionCase):
         self.mode = "production"
         restored = self.attachment.create({"name": "user.bin", "raw": b"bucket only"})
         self.assertFalse(self._local_exists(restored.store_fname))
-        # Names of other attachments of the test database are not in the fake bucket.
-        with self.assertLogs(LOGGER, "WARNING"):
-            self.assertGreaterEqual(self.attachment._cloud_filestore_download_all(), 1)
+        self.assertGreaterEqual(self.attachment._cloud_filestore_download_all(), 1)
         expected = os.stat(self.attachment._full_path(odoo_file.store_fname)).st_mode
         self.assertEqual(os.stat(self.attachment._full_path(restored.store_fname)).st_mode, expected)
 

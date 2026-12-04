@@ -19,6 +19,34 @@ from odoo.tools import mute_logger
 
 @tagged("oteny_bot", "post_install", "-at_install")
 class TestOtenyBot(TransactionCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        group_user = cls.env.ref("base.group_user").id
+        group_operator = cls.env.ref("oteny_bot.group_oteny_bot_operator").id
+        group_portal = cls.env.ref("base.group_portal").id
+        Users = cls.env["res.users"]
+        cls.seam_user = Users.create({
+            "name": "Seam Bot", "login": "test_oteny_bot.seam",
+            "group_ids": [Command.set([group_user])],
+        })
+        cls.seam_user_b = Users.create({
+            "name": "Seam Bot B", "login": "test_oteny_bot.seam_b",
+            "group_ids": [Command.set([group_user])],
+        })
+        cls.operator_user = Users.create({
+            "name": "Kirsten", "login": "test_oteny_bot.operator",
+            "group_ids": [Command.set([group_user, group_operator])],
+        })
+        cls.plain_user = Users.create({
+            "name": "Plain User", "login": "test_oteny_bot.plain",
+            "group_ids": [Command.set([group_user])],
+        })
+        cls.portal_user = Users.create({
+            "name": "Client", "login": "test_oteny_bot.portal",
+            "group_ids": [Command.set([group_portal])],
+        })
+
     def test_record_activity_creates_session_and_turns(self):
         bot = self.env["oteny.bot"].create({"name": "TestBot", "uplink_ref": "hh09999"})
         res = self.env["oteny.bot"].record_activity(
@@ -205,9 +233,7 @@ class TestOtenyBot(TransactionCase):
         # and sits until the 3-min belt re-posts it as OdooBot (test1 session 51, 2026-09-05).
         # OdooBot signs every dispatch, whichever transaction fires it.
         channel = self.env["discuss.channel"].create({"name": "Bot Room"})
-        bot_user = self.env["res.users"].create({
-            "name": "Seam Bot", "login": "seam.bot.author",
-            "group_ids": [Command.set([self.env.ref("base.group_user").id])]})
+        bot_user = self.seam_user
         bot = self.env["oteny.bot"].create({
             "name": "Acme Bot", "uplink_ref": "hh8", "discuss_channel_id": channel.id,
             "bot_user_id": bot_user.id})
@@ -262,13 +288,11 @@ class TestOtenyBot(TransactionCase):
 
     # --- D248: role channels + the channel admission verdict ------------------------- #
 
-    def _bot_with_seam_user(self, login="seam.bot", ref="hhD248", operator=False):
+    def _bot_with_seam_user(self, login="seam.bot", ref="hhD248", operator=False, user=None):
         """A bot with its own seam login (what channels_for_bot identifies it by)."""
-        groups = [self.env.ref("base.group_user").id]
+        user = user or self.seam_user
         if operator:
-            groups.append(self.env.ref("oteny_bot.group_oteny_bot_operator").id)
-        user = self.env["res.users"].create({
-            "name": "Seam Bot", "login": login, "group_ids": [Command.set(groups)]})
+            user.group_ids = [Command.link(self.env.ref("oteny_bot.group_oteny_bot_operator").id)]
         bot = self.env["oteny.bot"].create(
             {"name": "Acme Bot", "uplink_ref": ref, "bot_user_id": user.id})
         return bot, user
@@ -346,10 +370,7 @@ class TestOtenyBot(TransactionCase):
     def test_channels_for_bot_autoauths_an_operators_all_internal_room(self):
         # The casual lane: an operator adds the bot to a staff room and it answers there.
         bot, seam = self._bot_with_seam_user(login="seam.casual", ref="hhCASUAL")
-        operator = self.env["res.users"].create({
-            "name": "Kirsten", "login": "kirsten.d248", "group_ids": [Command.set([
-                self.env.ref("base.group_user").id,
-                self.env.ref("oteny_bot.group_oteny_bot_operator").id])]})
+        operator = self.operator_user
         room = self._room("Crew Ops", operator,
                           [operator.partner_id, seam.partner_id])
         out = self.env["oteny.bot"].with_user(seam).channels_for_bot()
@@ -377,9 +398,7 @@ class TestOtenyBot(TransactionCase):
         # Gate 1 — WHO put it there. Otherwise any internal user could conjure a room,
         # drop the bot in, and get an agent reading this Odoo through the bot's grants.
         bot, seam = self._bot_with_seam_user(login="seam.gate1", ref="hhGATE1")
-        plain = self.env["res.users"].create({
-            "name": "Nosy", "login": "nosy.d248",
-            "group_ids": [Command.set([self.env.ref("base.group_user").id])]})
+        plain = self.plain_user
         room = self._room("Shadow Room", plain, [plain.partner_id, seam.partner_id])
         out = self.env["oteny.bot"].with_user(seam).channels_for_bot()
         self.assertEqual([c["id"] for c in out["channels"]], [])
@@ -403,13 +422,8 @@ class TestOtenyBot(TransactionCase):
         # Gate 2 — WHO can read the answers. The bot quotes employee and client data, so a
         # room holding a portal user is refused outright rather than quietly served.
         bot, seam = self._bot_with_seam_user(login="seam.gate2", ref="hhGATE2")
-        operator = self.env["res.users"].create({
-            "name": "Kirsten", "login": "kirsten.gate2", "group_ids": [Command.set([
-                self.env.ref("base.group_user").id,
-                self.env.ref("oteny_bot.group_oteny_bot_operator").id])]})
-        portal = self.env["res.users"].create({
-            "name": "Client", "login": "client.gate2",
-            "group_ids": [Command.set([self.env.ref("base.group_portal").id])]})
+        operator = self.operator_user
+        portal = self.portal_user
         room = self._room("Client Room", operator,
                           [operator.partner_id, portal.partner_id, seam.partner_id])
         out = self.env["oteny.bot"].with_user(seam).channels_for_bot()
@@ -422,9 +436,7 @@ class TestOtenyBot(TransactionCase):
         # creator gate — otherwise a room seeded by module data (create_uid = the installing
         # admin at some past upgrade) could fall out of the set on a later restore.
         bot, seam = self._bot_with_seam_user(login="seam.declgate", ref="hhDG")
-        plain = self.env["res.users"].create({
-            "name": "Plain", "login": "plain.declgate",
-            "group_ids": [Command.set([self.env.ref("base.group_user").id])]})
+        plain = self.plain_user
         room = self._room("Filing", plain, [plain.partner_id, seam.partner_id])
         self.env["oteny.bot.channel"].create(
             {"bot_id": bot.id, "role": "permit_filing", "channel_id": room.id})
@@ -436,14 +448,12 @@ class TestOtenyBot(TransactionCase):
         # The verdict is keyed off the AUTHENTICATED login, never an argument — a
         # compromised uplink key cannot enumerate another bot's rooms, and a login with no
         # bot behind it gets nothing rather than someone else's set.
-        _bot_a, seam_a = self._bot_with_seam_user(login="seam.a", ref="hhA")
-        bot_b, _seam_b = self._bot_with_seam_user(login="seam.b", ref="hhB")
+        _bot_a, seam_a = self._bot_with_seam_user(login="seam.a", ref="hhA", user=self.seam_user)
+        bot_b, _seam_b = self._bot_with_seam_user(login="seam.b", ref="hhB", user=self.seam_user_b)
         bot_b.discuss_channel_id = self.env["discuss.channel"].create({"name": "B room"})
         self.assertEqual(
             self.env["oteny.bot"].with_user(seam_a).channels_for_bot()["channels"], [])
-        stranger = self.env["res.users"].create({
-            "name": "Stranger", "login": "stranger.d248",
-            "group_ids": [Command.set([self.env.ref("base.group_user").id])]})
+        stranger = self.plain_user
         out = self.env["oteny.bot"].with_user(stranger).channels_for_bot()
         self.assertFalse(out["ok"])
 
@@ -877,7 +887,7 @@ class TestOtenyBot(TransactionCase):
             self.skipTest("oteny_audit is not installed in this database")
 
         self.env["oteny.bot"].create({"name": "AuditProbe", "uplink_ref": "hhAUDIT"})
-        res = self.env["oteny.bot"].record_activity(
+        res = self.env["oteny.bot"].with_context(oteny_audit_force=True).record_activity(
             "hhAUDIT",
             {"name": "probe", "kind": "isolated_turn", "request": "r", "response": "x",
              "outcome": "ok"},
@@ -932,11 +942,7 @@ class TestOtenyBot(TransactionCase):
         # a fresh dialog holds no token, and the owner's save still ends the dance. A
         # stranger's save ends nothing.
         bot = self.env["oteny.bot"].create({"name": "DanceOwn"})
-        stranger = self.env["res.users"].create({
-            "name": "Other Desk",
-            "login": "other_desk_dance",
-            "group_ids": [Command.set([self.env.ref("base.group_user").id])],
-        })
+        stranger = self.plain_user
         bot.login_dance_start()
         self.assertEqual(bot.login_dance_user_id, self.env.user)
         self.assertFalse(bot.with_user(stranger).sudo().login_dance_stop_own())
@@ -948,11 +954,7 @@ class TestOtenyBot(TransactionCase):
     def test_login_dance_force_clear_manager_only(self):
         bot = self.env["oteny.bot"].create({"name": "DanceMgr"})
         bot.login_dance_start()
-        user = self.env["res.users"].create({
-            "name": "Plain Dance",
-            "login": "plain_dance_clear",
-            "group_ids": [Command.set([self.env.ref("base.group_user").id])],
-        })
+        user = self.plain_user
         with self.assertRaises(UserError):
             bot.with_user(user).login_dance_force_clear()
         self.assertTrue(bot.login_dance_active())

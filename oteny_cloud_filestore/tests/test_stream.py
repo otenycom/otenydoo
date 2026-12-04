@@ -6,6 +6,7 @@ from unittest.mock import patch
 import requests
 
 from odoo.tests import HttpCase, tagged
+from odoo.tools import config
 
 from ..models.ir_attachment import CloudObjectStream
 from .test_read import CloudFilestoreReadMixin
@@ -63,10 +64,13 @@ class TestCloudObjectStream(CloudFilestoreReadMixin, HttpCase):
     def test_store_down_or_object_missing_is_404(self):
         attachment = self._bucket_only_attachment(b"streamed from the bucket")
         self.fake.down = True
-        with patch.object(type(attachment), "_cloud_filestore_alert"), self.assertLogs(LOGGER, level="WARNING"):
+        with patch.object(type(attachment), "_cloud_filestore_alert") as alert, self.assertLogs(
+            LOGGER, level="WARNING"
+        ):
             response = self.url_open(f"/web/content/{attachment.id}?download=true")
         self.assertEqual(response.status_code, 404)
         self.assertNotIn("X-Cloud-Filestore", response.headers)
+        self.assertEqual(alert.call_args.args[0], "_bucket_failed")
         self.fake.down = False
         self.fake.objects.clear()
         with patch.object(type(attachment), "_cloud_filestore_alert") as alert, self.assertLogs(
@@ -76,15 +80,35 @@ class TestCloudObjectStream(CloudFilestoreReadMixin, HttpCase):
         self.assertEqual(response.status_code, 404)
         alert.assert_not_called()  # a lost object is not an outage
 
-    def test_store_down_alerts_in_production(self):
-        attachment = self._bucket_only_attachment(b"streamed from the bucket")
-        self.fake.down = True
-        with patch.object(type(attachment), "_cloud_filestore_alert") as alert, self.assertLogs(
-            LOGGER, level="WARNING"
-        ):
-            response = self.url_open(f"/web/content/{attachment.id}?download=true")
-        self.assertEqual(response.status_code, 404)
-        self.assertEqual(alert.call_args.args[0], "_bucket_failed")
+    def test_http_header_tells_where_the_bytes_come_from(self):
+        """The browser's network panel shows whether Odoo read the file from the bucket or from the disk."""
+        in_bucket = self._bucket_only_attachment(b"streamed from the bucket")
+        # A clone never puts, so this save stays in the local filestore.
+        self.mode = "clone"
+        local = self.env["ir.attachment"].create({"name": "local.bin", "raw": b"written locally", "mimetype": "text/plain"})
+        self.mode = "production"
+        response = self.url_open(f"/web/content/{in_bucket.id}?download=true")
+        self.assertEqual(response.headers.get("X-Cloud-Filestore"), "bucket")
+        # Odoo's own stream finds a local file through config.filestore(), not
+        # through the patched _filestore(): point both at the test folder.
+        self.startPatcher(patch.object(config, "filestore", return_value=self.env["ir.attachment"]._filestore()))
+        response = self.url_open(f"/web/content/{local.id}?download=true")
+        self.assertEqual(response.headers.get("X-Cloud-Filestore"), "local")
+        self.assertEqual(response.content, b"written locally")
+        # Without a bucket the module behaves as plain Odoo.
+        self.mode = "off"
+        response = self.url_open(f"/web/content/{local.id}?download=true")
+        self.assertNotIn("X-Cloud-Filestore", response.headers)
+
+    def test_http_stream_genuinely_empty_file_is_200(self):
+        # Odoo keeps no store_fname for empty content, so build the case by hand.
+        attachment = self._bucket_only_attachment(b"x")
+        # write() ignores file_size, so set it in SQL; the HTTP worker has its own cache.
+        self.env.cr.execute("UPDATE ir_attachment SET file_size = 0 WHERE id = %s", [attachment.id])
+        self.fake.objects[attachment.store_fname] = b""
+        response = self.url_open(f"/web/content/{attachment.id}?download=true")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.content, b"")
 
     def test_body_that_fails_is_never_a_complete_200(self):
         raw = b"x" * (3 * CHUNK)

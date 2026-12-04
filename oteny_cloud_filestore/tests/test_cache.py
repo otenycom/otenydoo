@@ -635,6 +635,8 @@ class TestCloudFilestoreCacheHttp(CloudFilestoreReadMixin, HttpCase):
 
 @tagged("oteny_cloud_filestore", "post_install", "-at_install")
 class TestCloudFilestoreCacheAudit(TransactionCase):
+    enable_audit_logging = True
+
     def test_cache_rows_stay_out_of_the_audit_log(self):
         """A cache row changes on almost every bucket read; it must never grow the audit log."""
         if "oteny.audit.log" not in self.env:

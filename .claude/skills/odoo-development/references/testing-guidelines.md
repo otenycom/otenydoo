@@ -26,7 +26,7 @@ cd <business-repo> && ../../odoo/venv/bin/python3 ../../odoo/odoo19/odoo-bin \
 
 ### Full radar workspace suite (Cursor `/radar/test`)
 
-The radar workspace defines a command in `.claude/commands/test.md` that instructs running the default **combined** tag set: the tag of every module in `.vscode/settings.json` → `odoo.installModules`, every first-party module we built and install for CrewRadar. There is no separate `odoo.testTags` since 2026-10-07; the radar launch configurations and the deploy gate read the module list itself. In the command palette, the slash command may appear with the workspace or folder prefix (e.g. `/radar/test`).
+The radar workspace defines a command in `.claude/commands/test.md` that instructs running the default **combined** tag set: `/<module>` standard tags for every module in `.vscode/settings.json` → `odoo.installModules`, plus `hoot` (matching the deploy gate so `-standard` opt-in suites stay excluded). VS Code test launch configurations in `.vscode/launch.json` use the same `/<module>` standard tags + `hoot` and set `PGOPTIONS="-c synchronous_commit=off -c work_mem=32MB"` for faster local PostgreSQL writes/sorts. There is no separate `odoo.testTags` since 2026-10-07; `riverdeploy/test_deploy_module_lists.py` verifies `launch.json` and the deploy gate stay in sync with `odoo.installModules`. In the command palette, the slash command may appear with the workspace or folder prefix (e.g. `/radar/test`).
 
 **Tag semantics**: Comma-separated values in `--test-tags` are **OR** in Odoo’s TagsSelector: a test runs if its class matches **any** of the listed tags.
 
@@ -310,6 +310,16 @@ Use `setUpClass` (runs once per class) instead of `setUp` (runs before every tes
 
 **When to keep setUp**: Only if a test class genuinely needs fresh records before every single test method (rare -- savepoint rollback handles most cases).
 
+### Audit Logging Is Skipped Automatically During Tests
+
+`oteny_audit` (`oteny_audit/models/base_patch.py:_should_skip_audit_logging`) skips automatic ORM write logging (`create`/`write`/`unlink`/`_flush`) whenever `odoo.modules.module.current_test` is truthy — across single-process runs, Odoo.sh, and `odoo_parallel_tests` workers — avoiding ~15–20% wasted audit-table inserts and `precommit.data` deepcopy overhead on non-audit tests. Automatic audit logging stays **enabled** in three cases:
+
+1. The running test class lives in `odoo.addons.oteny_audit.*`.
+2. The running test class declares `enable_audit_logging = True` (use this on cross-module audit test classes such as `TestTransitionAuditRemark`, `TestSalaryTimelineAudit`, `TestWilmaAuditIgnore`, `TestCloudFilestoreCacheAudit`).
+3. The call passes `oteny_audit_force=True` in `env.context` (useful for a single audit-checking method inside a large unrelated test class, e.g. `TestOtenyBot.test_activity_log_models_are_audit_ignored`).
+
+Note: tests that insert rows into `oteny.audit.log` directly via `env["oteny.audit.log"].create(...)` do not need any opt-in.
+
 ### General Best Practices
 
 - Don't rely on global demo data
@@ -317,6 +327,10 @@ Use `setUpClass` (runs once per class) instead of `setUp` (runs before every tes
 - A `riverflow.service` on `crewradar.log.entry` should use a **real** `res_id`. A fake `1` or `999999` no longer raises — `_compute_log_entry_id` resolves `res_id` through a batched `exists()`, so the subject degrades to "no log entry" and `employee_id` / `site_id` come back empty. That is a silent pass, not a correct test: an invented id gives the clone hooks nothing to bind to and quietly hollows out whatever the test meant to assert. Reuse the fixture entry when the test only needs a second **service**. Pin: `test_dangling_subject_reference_resolves_to_no_subject` in `crewradar/tests/test_log_entry_service.py`.
 - Combine related edge cases in single test for performance
 - Test both positive and negative scenarios
+- **Prefer `BaseCase` for pure-Python test classes** that never touch `self.env` or `self.cr`: `TransactionCase` opens a cursor, creates a savepoint, and clears registry caches per test method, whereas `BaseCase` runs in <1 ms with zero database work.
+- **Avoid triggering planning/timeline cascades on unrelated fixtures**: set `ignore_for_planning=True` on test employees and sites when the test does not exercise crew planning, so fixture creation does not build planning slots or generated gap entries.
+- **Match flush scope to the assertion**: in test helpers, prefer targeted `record.flush_recordset(["field"])` / `Model.flush_model(["field"])` over `self.env.flush_all()` when flushing everything would fire unrelated stored triggers; conversely, call `self.env.flush_all()` before `Model.search(...)` when asserting that a `setUpClass` child record was retired by a parent field write (since `search()` only flushes fields on the searched model, not pending inverse computes on the parent).
+- **Deterministic PDF checksums in tests**: when testing SHA-1 checksum reuse after ReportLab overlay merges, build a clean blank page with `PdfFileWriter().addBlankPage(...)` rather than a fixture PDF that declares `/F1` (which causes PyPDF2 `mergePage` to rename the overlay font with a random UUID on every render).
 - **Test contracts, not prompt prose or diagnostic logs.** For LLM prompts and knowledge articles, assert wiring, code-read JSON keys, and prompt-assembly invariants; do not assert exact natural-language substrings that break on copy edits. Never commit a diagnostic test method that only logs output without assertions.
 
 ```python

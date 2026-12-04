@@ -20,6 +20,13 @@ def _root(base, name, skill, extra_line=""):
 
 @tagged("post_install", "-at_install", "oteny_knowledge_sync")
 class TestRoots(TransactionCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        # Unlink pre-existing synced repo articles once instead of per-test inside
+        # _unpublish_roots_not_in (which otherwise unlinks ~295 articles 9 times).
+        cls.env["oteny.article"].search([("x_skill_is_managed", "=", True)]).unlink()
+
     def setUp(self):
         super().setUp()
         self.tmp = tempfile.TemporaryDirectory()

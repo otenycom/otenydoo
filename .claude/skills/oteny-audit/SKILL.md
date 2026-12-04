@@ -533,6 +533,8 @@ Common use cases:
 - **CLI operations**: The crewradar CLI client sets `oteny_audit_ignore=True` for all operations
 - **Generated records**: Suppress logging when creating computed/generated records (e.g., missing timesheet records)
 
+**Automatic skip during tests**: `base_patch._should_skip_audit_logging()` skips automatic ORM write logging whenever `odoo.modules.module.current_test` is truthy, unless the test class lives in `odoo.addons.oteny_audit.*`, declares `enable_audit_logging = True`, or passes `oteny_audit_force=True` in `env.context`. See [Testing Guidelines — Audit Logging Is Skipped Automatically During Tests](../odoo-development/references/testing-guidelines.md#audit-logging-is-skipped-automatically-during-tests).
+
 #### Audit Mixin (Optional)
 
 Inherit `oteny.audit.mixin` to add an `audit_log_ids` computed field to a model. This enables showing audit logs directly on a record's form view.

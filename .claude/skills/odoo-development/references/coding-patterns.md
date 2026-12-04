@@ -116,6 +116,11 @@ entries = self.env['crewradar.log.entry'].search([
 ])  # This may miss unflushed records
 ```
 
+### XML-ID Lookups and `@tools.ormcache` in Hot Paths
+
+- **Use `_xmlid_to_res_id` in hot loops, defaults, and `write()` hooks**: `self.env.ref(xmlid)` runs a `SELECT` existence check against the target table on every call. When only the record ID is needed (e.g. comparing `record.state_id.id`), call `self.env["ir.model.data"]._xmlid_to_res_id(xmlid, raise_if_not_found=False)` — it hits Odoo's `@ormcache` with zero SQL.
+- **Cache low-churn config lookups with `@api.model @tools.ormcache(...)`**: return only immutable primitives (`tuple`, `frozenset`, `int`, `str`) and never capture `self`, `env`, or any recordset in cached values or closures. Always override `create()`, `write()`, and `unlink()` on every model the cached lookup reads to call `self.env.registry.clear_cache()` (e.g. `riverflow.auto.add.service` and `riverflow.named.domain`).
+
 ### Using filtered() and sorted()
 
 Navigate recordsets without additional database queries:

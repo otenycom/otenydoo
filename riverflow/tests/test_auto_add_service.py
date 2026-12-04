@@ -270,6 +270,56 @@ class TestAutoAddServiceDedup(TransactionCase):
             actual = AutoAdd._match_subjects_for_domain("res.partner", subjects, dom)
             self.assertEqual(actual, expected, f"Mismatch for domain {raw}")
 
+    def test_match_subjects_for_domain_dotted_m2o_and_kleene_short_circuit(self):
+        """Dotted stored Many2one paths and Kleene tri-state &, |, ! match SQL search()."""
+        from odoo.fields import Domain
+
+        AutoAdd = self.env["riverflow.auto.add.service"]
+        Partner = self.env["res.partner"].sudo()
+        parent_co = Partner.create({"name": "DottedParentCo", "is_company": True})
+        parent_person = Partner.create({"name": "DottedParentPerson", "is_company": False})
+        child_of_co = Partner.create({"name": "ChildOfCo", "parent_id": parent_co.id})
+        child_of_person = Partner.create({"name": "ChildOfPerson", "parent_id": parent_person.id})
+        orphan = Partner.create({"name": "OrphanPartner", "parent_id": False})
+        subjects = child_of_co | child_of_person | orphan
+
+        domains = [
+            # Empty Many2one must NOT match a dotted leaf (matches Odoo 19 m2o any semantics)
+            [("parent_id.is_company", "=", False)],
+            [("parent_id.is_company", "=", True)],
+            ["|", ("parent_id", "=", False), ("parent_id.is_company", "=", False)],
+            [("parent_id.name", "in", ["DottedParentCo", "Other"])],
+            # Tri-state Kleene OR: True | uncompilable(ilike) short-circuits without SQL for True branch
+            ["&", ("active", "=", True), "|", ("parent_id", "=", False), ("name", "ilike", "ChildOfCo")],
+            # Tri-state Kleene AND: False & uncompilable(ilike) short-circuits without SQL
+            ["&", ("parent_id.is_company", "=", True), ("name", "ilike", "Child")],
+            # Negation
+            ["!", ("parent_id.is_company", "=", True)],
+        ]
+        for raw in domains:
+            dom = Domain(raw)
+            expected = set(Partner.search(list(dom) + [("id", "in", subjects.ids)]).ids)
+            actual = AutoAdd._match_subjects_for_domain("res.partner", subjects, dom)
+            self.assertEqual(actual, expected, f"Mismatch for dotted/Kleene domain {raw}")
+
+    def test_rule_and_domain_cache_invalidates_on_write_and_unlink(self):
+        """Cached rule specs and compiled domains reflect rule/domain edits immediately."""
+        AutoAdd = self.env["riverflow.auto.add.service"]
+        # Prime the ormcache
+        specs_before = AutoAdd._get_active_rule_specs("res.partner")
+        self.assertTrue(any(spec[0] == self.auto_add_rule.id for spec in specs_before))
+
+        # Updating the named domain text must invalidate the cache immediately
+        self.auto_add_domain.write({"domain": "[('name', '=', 'AutoAddTestSubject')]"})
+        specs_after_dom = AutoAdd._get_active_rule_specs("res.partner")
+        matched_spec = next(spec for spec in specs_after_dom if spec[0] == self.auto_add_rule.id)
+        self.assertEqual(matched_spec[3], "[('name', '=', 'AutoAddTestSubject')]")
+
+        # Archiving the rule must drop it from cached active specs immediately
+        self.auto_add_rule.write({"active": False})
+        specs_after_archive = AutoAdd._get_active_rule_specs("res.partner")
+        self.assertFalse(any(spec[0] == self.auto_add_rule.id for spec in specs_after_archive))
+
     def test_batched_template_creation_builds_children_and_display_order(self):
         """_create_services_from_templates_batch clones multi-level trees and numbers display_order."""
         Service = self.env["riverflow.service"]

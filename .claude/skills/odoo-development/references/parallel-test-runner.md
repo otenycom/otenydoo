@@ -114,12 +114,19 @@ Each worker is a full `odoo-bin` subprocess with:
 - `ODOO_PARALLEL_WORKER`: its index, which names its claim directory
 - `ODOO_PARALLEL_RESULT`: path to write JSON results
 - `ODOO_PARALLEL_SKIP_ASSET_PREGEN=1`: skips redundant `IrQweb._pregenerate_assets_bundles()` during worker boot (master already pregenerated all bundles on the base DB and the cloner replicated both the `ir_attachment` rows and hardlinked filestore files)
+- `ODOO_PARALLEL_FAST_EXIT=1`: after writing `result.json`, closing DB pools, and flushing logging/stdout/stderr, exits the worker immediately via `os._exit(0/1)` to avoid Werkzeug's 0.5 s `serve_forever` shutdown poll and interpreter teardown lag
 - `ODOO_TEST_PARALLEL=never`: prevents recursive parallelization
 - Its own cloned database and unique HTTP port
 
-The worker's patched `run_suite` checks `_is_post_install_phase()` before entering `_worker_run` (so any at-install `run_suite` call inside a worker passes through to `_original_run_suite` without logging `0 tests from 0 classes` or overwriting its result JSON). In the post-install call it groups its discovered suite by class, pulls one class at a time from the queue, runs it with the original `run_suite`, and writes the summed results (plus per-class timing and the list of classes it ran) to the JSON file. Odoo calls post-install `run_suite` once, so a worker gets one pull loop.
+During worker boot, `patch.py` short-circuits `at_install` in both `loader.make_suite` (returns an empty `OdooSuite()`, avoiding importing every installed module's test package during `load_module_graph`) and `_patched_run_suite` (returns an empty `OdooTestResult()`), because master already ran all `at_install` tests before cloning. In the post-install call it groups its discovered suite by class, pulls one class at a time from the queue, runs it with the original `run_suite`, and writes the summed results (plus per-class timing and the list of classes it ran) to the JSON file. Odoo calls post-install `run_suite` once, so a worker gets one pull loop.
 
-Live reader threads stream every worker line to master stdout with a `[W<n>]` prefix. After all workers finish, master replays full un-interleaved output only for workers that failed or crashed (avoiding a multi-MB duplicate write on green runs); set `ODOO_TEST_REPLAY_OUTPUT=1` to replay every worker.
+Workers also apply two per-class teardown fast paths:
+- **POSIX `waitpid` fast path for `psutil.Process.children()`**: Odoo's `BaseCase.setUpClass` registers `check_remaining_processes()`, which calls `psutil.Process().children(recursive=False)` after every class. On macOS that scans every PID on the host via `sysctl` (~170 ms/class under 14-worker contention). Checking `os.waitpid(-1, os.WNOHANG)` first proves in <1 µs via `ChildProcessError(ECHILD)` that the worker has zero child processes, falling back to real `psutil` only when a live child (`pid == 0`) exists.
+- **Empty-checklist `_gc_filestore` skip**: `TransactionCase._gc_filestore` is skipped in workers when the clone's `checklist/` directory does not exist or contains no files, avoiding a needless DB cursor open after every class.
+
+On master, `_patch_fast_asset_pregen()` speeds up pre-clone asset bundle pregeneration unless `ODOO_PARALLEL_FULL_ASSETS=1`: it skips pure-Python `rjsmin` minification in `JavascriptAsset.minify` (appending `\n` before the bundle's `;\n` joiner so trailing line comments stay safe) and filters out bundles unused by standard tours/HOOT (including `web.assets_unit_tests*` when the post-install suite has no HOOT test). Odoo still builds any skipped bundle lazily on demand if a test requests it.
+
+Live reader threads stream every worker line to master stdout with a `[W<n>]` prefix, batching stdout lock acquisitions and flushes at 4 KB / 50 ms (flushing immediately on `ERROR` / `FAIL:` lines and at EOF). After all workers finish, master replays full un-interleaved output only for workers that failed or crashed (avoiding a multi-MB duplicate write on green runs); set `ODOO_TEST_REPLAY_OUTPUT=1` to replay every worker.
 
 ### Work queue (since 2026-09-04; replaced static LPT batches)
 
@@ -131,7 +138,7 @@ Why a queue: with static batches the makespan depended on how good last run's pe
 
 ### Clone pool and reuse
 
-Clones are kept between runs as a **pool** and reused when the base database has not changed (the common case during development without `-u`). Staleness is detected via four fingerprints, all computed via `psql` in ~0.1s:
+Clones are kept between runs as a **pool** and reused when the base database has not changed (the common case during development without `-u`). Staleness is detected via four fingerprints, batched into a single `psql` round-trip (`_get_all_fingerprints`):
 
 1. **Schema fingerprint** — md5 hash of all public table columns and types. Catches any `-u` that adds or modifies fields, even without a manifest version bump.
 2. **XML-ID fingerprint** — md5 hash of all `ir_model_data` rows (`module.name=model:res_id`). Catches additions or removals of XML data records (e.g., `noupdate="1"` records) that don't alter the schema.
@@ -144,7 +151,7 @@ The module-version fingerprint was added because a value-only migration (rewrite
 
 **The worker count is not part of the key (since 2026-09-04).** A run needing N clones reuses the first N valid pool clones and creates only the missing ones; a run with fewer classes than the regular suite (fewer workers) creates nothing, and a run with more workers adds to the pool. Before, the count was in the key, so a subset run rebuilt all 19 clones (60 s under the old copy strategy) and the next regular run rebuilt them again. When the fingerprints do not match, the whole pool is dropped and rebuilt. Clone state (the four fingerprints and the pool's database names) is persisted to `/tmp/odoo_parallel_test_clones.json`; the log reports the specific reason for a miss (e.g., "Clone cache miss — module versions changed" or "assets changed").
 
-**Copy strategy (since 2026-09-04) and pipelined bounded cloning (since 2026-11-27).** On PostgreSQL 15+ a clone is created with `CREATE DATABASE ... STRATEGY = FILE_COPY`. The default `WAL_LOG` strategy writes every block of the template through the WAL: alone a 115 MB clone took 3.1 s, six concurrent clones 9.9 s, and the 19-clone rebuild 60 s. `FILE_COPY` copies the files directly. Running all clones concurrently still saturates disk I/O and delays the first worker; `clone_databases()` therefore caps concurrent copies at `DEFAULT_CLONE_CONCURRENCY = 3` (`ODOO_TEST_CLONE_CONCURRENCY`), replicates each clone's hardlinked filestore immediately on completion, and calls `on_ready(worker_idx, clone_db)` so early workers boot and start pulling classes while later clones are still copying. On small subsets where early workers empty the queue before later clones finish, `_on_clone_ready` skips spawning idle workers (`remaining(queue_dir) == 0`). `drop_databases()` also skips `dropdb` for clone names that do not exist in `pg_database`. Older PostgreSQL servers keep `createdb -T`. Odoo.sh is unaffected either way, because the runner falls back to sequential there.
+**Copy strategy (since 2026-09-04) and pipelined bounded cloning (since 2026-11-27).** On PostgreSQL 15+ a clone is created with `CREATE DATABASE ... STRATEGY = FILE_COPY`. The default `WAL_LOG` strategy writes every block of the template through the WAL: alone a 115 MB clone took 3.1 s, six concurrent clones 9.9 s, and the 19-clone rebuild 60 s. `FILE_COPY` copies the files directly. Running all clones concurrently still saturates disk I/O and delays the first worker; `clone_databases()` therefore bounds **only** PostgreSQL `CREATE DATABASE` concurrency with a semaphore at `DEFAULT_CLONE_CONCURRENCY = 3` (`ODOO_TEST_CLONE_CONCURRENCY`), releasing the slot immediately so each clone's hardlinked filestore replication and `on_ready(worker_idx, clone_db)` worker spawn run in parallel without stalling the next DB copy. On small subsets where early workers empty the queue before later clones finish, `_on_clone_ready` skips spawning idle workers (`remaining(queue_dir) == 0`). `drop_databases()` also skips `dropdb` for clone names that do not exist in `pg_database`. Older PostgreSQL servers keep `createdb -T`. Odoo.sh is unaffected either way, because the runner falls back to sequential there.
 
 **A state file written before a new fingerprint existed misses once.** An older `/tmp/odoo_parallel_test_clones.json` lacks the newer key (`version_fingerprint` or `asset_fingerprint`), so the saved value reads as `None` and misses once. The run rebuilds clones one time, writes the key, and reuse resumes on the next run.
 
@@ -165,12 +172,20 @@ The practical effect: `HttpCase.start_tour` browser tests and tests that render 
 | `ODOO_TEST_CLONE_PREFIX` | `{db}-worker-` | Clone database name pattern |
 | `ODOO_TEST_CLONE_CONCURRENCY` | `3` | Maximum concurrent `CREATE DATABASE` copies during pipelined cloning |
 | `ODOO_TEST_REUSE_CLONES` | `true` | Keep clone DBs between runs and reuse when schema + XML IDs + module versions + assets are unchanged |
+| `ODOO_PARALLEL_FULL_ASSETS` | `false` | Set to `1`/`true` to restore full Odoo asset bundle pregeneration and JS minification on master |
+| `ODOO_PARALLEL_FAST_EXIT` | `1` (workers) | Exit worker subprocesses via `os._exit` after writing results and flushing logs/DB pools; set `0` for full Werkzeug shutdown |
 | `ODOO_TEST_REPLAY_OUTPUT` | `false` | Set to `1`/`true` to replay full un-interleaved logs for green workers after live streaming |
 | `ODOO_TEST_STATS_FILE` | `/tmp/odoo_parallel_test_stats.json` | Path to the per-class duration stats file (queue order) |
 
 ## Performance
 
-Measured 2026-11-27 on an 18-core Apple M5 Max (6 P-cores + 12 E-cores, 128 GB RAM), full offline `dev-to-test1` tag set (6,302 post-install tests across 727 classes), clones reused from the pool:
+Measured 2026-12-04 on an 18-core Apple M5 Max (128 GB RAM), full standard 20-module suite + HOOT (`5,740` post-install tests across `641` classes, `14` workers, clones reused from pool) after adding the POSIX `waitpid` fast path, worker `at_install` short-circuit, `ODOO_PARALLEL_FAST_EXIT`, test-mode fast asset pregeneration, automatic `oteny_audit` test-mode skip, and `riverflow.auto.add.service` rule/domain caching:
+
+- **Warm wall-clock**: **75.5 s** with `PGOPTIONS="-c synchronous_commit=off -c work_mem=32MB"` (`76.4 s` without `PGOPTIONS`), down from `96.0 s` baseline warm (**-21.4%**).
+- **Parallel phase**: **72.3 s** with worker finish spread **0.01–0.05 s** across all 14 workers.
+- **SQL queries**: **911,992** (down from `1,253,806`, **-27.3%**); **WARNINGs**: **41** (down from `1,362`, **-97.0%**).
+
+Earlier worker-count sweep (2026-11-27) on the same laptop, full offline `dev-to-test1` tag set (6,302 post-install tests across 727 classes), clones reused from the pool:
 
 | Workers | PostgreSQL `PGOPTIONS` | Parallel wall | Test work (sum over workers) | Notes |
 |--------:|------------------------|--------------:|-----------------------------:|-------|

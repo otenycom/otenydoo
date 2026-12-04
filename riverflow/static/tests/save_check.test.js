@@ -25,7 +25,8 @@ import { defineMailModels } from "@mail/../tests/mail_test_helpers";
 class TransitionWizard extends models.Model {
     _name = "transition.wizard";
 
-    name = fields.Char();
+    name = fields.Char({ string: "Name" });
+    appointment_date = fields.Char({ string: "Date" });
     save_check_state = fields.Selection({
         selection: [
             ["warning", "Warnings"],
@@ -35,7 +36,19 @@ class TransitionWizard extends models.Model {
     save_check_findings = fields.Json();
     save_check_confirmed = fields.Boolean({ string: "I confirm — save with these warnings" });
 
-    _records = [{ id: 1, name: "Mark done" }];
+    _records = [
+        { id: 1, name: "Mark done" },
+        { id: 2, name: "", appointment_date: "" },
+        {
+            id: 3,
+            name: "Request",
+            appointment_date: "",
+            save_check_state: "warning",
+            save_check_findings: [
+                { level: "warning", message: "The dates differ from the application." },
+            ],
+        },
+    ];
 
     _views = {
         form: `
@@ -55,13 +68,53 @@ class TransitionWizard extends models.Model {
                 </sheet>
             </form>
         `,
+        "form,required": `
+            <form>
+                <header>
+                    <button string="OK" type="object" name="action_save" class="btn-primary"/>
+                </header>
+                <sheet>
+                    <group>
+                        <field name="name" required="1"/>
+                        <field name="appointment_date" string="Appointment Date" required="1"/>
+                        <field name="save_check_state" invisible="1"/>
+                        <field name="save_check_findings" widget="save_check" nolabel="1" colspan="2"
+                               invisible="not save_check_findings"/>
+                        <field name="save_check_confirmed" invisible="save_check_state != 'warning'"/>
+                    </group>
+                </sheet>
+            </form>
+        `,
+    };
+}
+
+class PlainForm extends models.Model {
+    _name = "plain.form";
+
+    name = fields.Char({ string: "Name" });
+
+    _records = [{ id: 1, name: "" }];
+
+    _views = {
+        form: `
+            <form>
+                <header>
+                    <button string="Save" type="object" name="action_save" class="btn-primary"/>
+                </header>
+                <sheet>
+                    <group>
+                        <field name="name" required="1"/>
+                    </group>
+                </sheet>
+            </form>
+        `,
     };
 }
 
 // The test bundle carries mail's patches of the form view, which read the
 // mail models (res.users, res.partner, ...).
 defineMailModels();
-defineModels([TransitionWizard]);
+defineModels([TransitionWizard, PlainForm]);
 
 test("a held OK keeps the form open and shows the warnings with the confirmation", async () => {
     const findings = [
@@ -237,4 +290,109 @@ test("a tall findings list scrolls to the top of the findings instead of past fi
     expect(content.clientHeight).toBeLessThan(125);
     expect(content.scrollHeight).toBeGreaterThan(content.clientHeight);
     expect(scrollCalls).toEqual([{ isFindings: true, block: "start" }]);
+});
+
+test("missing required fields show in the save check box instead of a toast and clear on fill", async () => {
+    const savedPayloads = [];
+    onRpc("transition.wizard", "web_save", ({ args }) => {
+        savedPayloads.push(args[1]);
+    });
+    onRpc("transition.wizard", "action_save", () => {
+        expect.step("action_save");
+        return false;
+    });
+
+    const scrollCalls = [];
+    patchWithCleanup(Element.prototype, {
+        scrollIntoView(options) {
+            scrollCalls.push({
+                isFindings: this.classList.contains("o_riverflow_save_check"),
+                block: options?.block,
+            });
+        },
+    });
+
+    await mountView({
+        type: "form",
+        resModel: "transition.wizard",
+        resId: 2,
+        viewId: "required",
+    });
+
+    // Click OK with both required fields empty -> red save check error using XML label, no toast.
+    await contains("button[name=action_save]").click();
+    await animationFrame();
+
+    expect(".o_notification").toHaveCount(0);
+    expect(".alert-danger .o_riverflow_save_check_error").toHaveText(
+        "Missing required fields: Name, Appointment Date."
+    );
+    expect(scrollCalls).toEqual([{ isFindings: true, block: "end" }]);
+    expect.verifySteps([]);
+
+    // Fill the first field -> box updates to name only the remaining field.
+    await contains('.o_field_widget[name="name"] input').edit("Request");
+    await animationFrame();
+    expect(".alert-danger .o_riverflow_save_check_error").toHaveText(
+        "Missing required field: Appointment Date."
+    );
+
+    // Fill the second field -> client error disappears and OK saves without sending save_check_findings.
+    await contains('.o_field_widget[name="appointment_date"] input').edit("2026-12-10");
+    await animationFrame();
+    expect(".o_riverflow_save_check").toHaveCount(0);
+
+    await contains("button[name=action_save]").click();
+    await animationFrame();
+    expect.verifySteps(["action_save"]);
+    expect(savedPayloads).toHaveLength(1);
+    expect("save_check_findings" in savedPayloads[0]).toBe(false);
+    expect("save_check_state" in savedPayloads[0]).toBe(false);
+});
+
+test("missing required field preserves existing server warnings and hides confirmation until filled", async () => {
+    await mountView({
+        type: "form",
+        resModel: "transition.wizard",
+        resId: 3,
+        viewId: "required",
+    });
+
+    expect(".alert-warning .o_riverflow_save_check_warning").toHaveText(
+        "The dates differ from the application."
+    );
+    expect(".o_field_widget[name=save_check_confirmed] input").toHaveCount(1);
+
+    // Click OK with Appointment Date empty -> error shows above warning, confirmation hides, no toast.
+    await contains("button[name=action_save]").click();
+    await animationFrame();
+
+    expect(".o_notification").toHaveCount(0);
+    expect(".alert-danger .o_riverflow_save_check_error").toHaveText(
+        "Missing required field: Appointment Date."
+    );
+    expect(".alert-warning .o_riverflow_save_check_warning").toHaveText(
+        "The dates differ from the application."
+    );
+    expect(".o_field_widget[name=save_check_confirmed]").toHaveCount(0);
+
+    // Fill Appointment Date -> red error clears, server warning and confirmation return.
+    await contains('.o_field_widget[name="appointment_date"] input').edit("2026-12-10");
+    await animationFrame();
+
+    expect(".alert-danger").toHaveCount(0);
+    expect(".alert-warning .o_riverflow_save_check_warning").toHaveText(
+        "The dates differ from the application."
+    );
+    expect(".o_field_widget[name=save_check_confirmed] input").toHaveCount(1);
+});
+
+test("forms without a save check box keep Odoo's standard missing required fields toast", async () => {
+    await mountView({ type: "form", resModel: "plain.form", resId: 1 });
+
+    await contains("button[name=action_save]").click();
+    await animationFrame();
+
+    expect(".o_notification").toHaveCount(1);
+    expect(".o_notification").toHaveText(/Missing required fields/);
 });

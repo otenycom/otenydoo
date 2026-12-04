@@ -1212,11 +1212,23 @@ Out of scope: the billing and salary month wizards and DATEV.
 `odoo.tests.Form`): hold then confirm, same warnings keep the confirmation,
 different findings clear it, an error ignores a tick, one check per call,
 the wrapper on the registry class, a clean wizard writes nothing,
-`bot_claim`, the bot path, every form has the box. One hoot test,
-`riverflow/static/tests/save_check.test.js`: the reload after a hold
+`bot_claim`, the bot path, every form has the box. Hoot tests in
+`riverflow/static/tests/save_check.test.js`: reload after a hold, numbered
+lists, scrolling the box into view, and client-side required-field validation
 (`mountView` needs `defineMailModels()` and an `onRpc` answer for
 `ir.config_parameter.get_param`, which oteny_shortcut's wide-form toggle
 reads).
+
+**Client-side required fields.** On any form view carrying
+`save_check_findings`, `save_check_form_controller_patch.js` intercepts
+Odoo's `Record._displayInvalidFieldNotification()` so missing required or
+invalid fields show as a red error finding inside `.o_riverflow_save_check`
+(using the form's field labels, scrolled into view) instead of Odoo's corner
+toast. The client finding mutates only `record.data` (never `_changes`, so
+it is never written to the server), preserves existing server warnings, hides
+`save_check_confirmed` until fixed, and clears automatically once the user
+fills the fields. Forms without `save_check_findings` keep Odoo's standard
+toast.
 
 **Layout.** The box shows each level (errors red, warnings yellow) in its own alert. Two or more findings of one level are a numbered list, one finding is a plain line (19.0.1.1324, Ries 10-Oct-2026); each item keeps the class `o_riverflow_save_check_error` or `o_riverflow_save_check_warning`.
 

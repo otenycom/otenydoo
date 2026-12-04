@@ -521,7 +521,7 @@ class TestOtenyBot(TransactionCase):
 
     def test_browser_status_replay_window_after_close(self):
         # Mintable chip requires a replay-capable bearer (dedicated or dog-food otmt_).
-        self.env["ir.config_parameter"].sudo().set_param(
+        self.env["ir.config_parameter"].sudo().set_str(
             "oteny.broker_token_replay_view", "otci_replay_for_chip_test")
         session = self._open_session(token="tokRP")
         session.write({
@@ -643,8 +643,8 @@ class TestOtenyBot(TransactionCase):
     def test_browser_status_honest_without_replay_token(self):
         # Login-gate otci_ alone must NOT claim "Replay available" as mintable.
         icp = self.env["ir.config_parameter"].sudo()
-        icp.set_param("oteny.broker_base_url", "https://client-ingress.oteny.bot")
-        icp.set_param("oteny.broker_token", "otci_login_gate_only")
+        icp.set_str("oteny.broker_base_url", "https://client-ingress.oteny.bot")
+        icp.set_str("oteny.broker_token", "otci_login_gate_only")
         icp.search([("key", "=", "oteny.broker_token_replay_view")]).unlink()
         icp.search([("key", "=", "oteny.broker_token_live_watch")]).unlink()
         session = self._open_session(token="tokHonest")
@@ -658,23 +658,23 @@ class TestOtenyBot(TransactionCase):
         self.assertNotIn("Replay available", session.browser_status)
         self.assertIn("not configured", session.browser_status.lower())
         # Dedicated replay-view token → mintable chip.
-        icp.set_param("oteny.broker_token_replay_view", "otci_replay_ok")
+        icp.set_str("oteny.broker_token_replay_view", "otci_replay_ok")
         session.invalidate_recordset()
         self.assertIn("Replay available", session.browser_status)
 
     def test_broker_token_prefers_dedicated_and_skips_otci_fallback(self):
         Broker = self.env["oteny.broker.client"]
         icp = self.env["ir.config_parameter"].sudo()
-        icp.set_param("oteny.broker_token", "otci_login_only")
+        icp.set_str("oteny.broker_token", "otci_login_only")
         icp.search([("key", "=", "oteny.broker_token_replay_view")]).unlink()
         self.assertEqual(Broker._broker_token("login-gate"), "otci_login_only")
         self.assertFalse(Broker._broker_purpose_configured("replay-view"))
         self.assertEqual(Broker._broker_token("replay-view"), "")
         # Dog-food otmt_ still falls back for Watch/Replay.
-        icp.set_param("oteny.broker_token", "otmt_dogfood")
+        icp.set_str("oteny.broker_token", "otmt_dogfood")
         self.assertTrue(Broker._broker_purpose_configured("replay-view"))
         self.assertEqual(Broker._broker_token("replay-view"), "otmt_dogfood")
-        icp.set_param("oteny.broker_token_replay_view", "otci_dedicated_replay")
+        icp.set_str("oteny.broker_token_replay_view", "otci_dedicated_replay")
         self.assertEqual(Broker._broker_token("replay-view"), "otci_dedicated_replay")
 
     def test_response_first_line_skips_blank_lines(self):

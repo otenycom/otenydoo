@@ -59,22 +59,22 @@ class TestFormSessionPartner(TransactionCase):
         handle = photo["handle"]
         names = {field["name"] for field in photo["fields"]}
         self.assertIn("name", names)
-        self.assertNotIn("is_company", names)
+        self.assertNotIn("avatar_128", names)
         photo = self.Session.set(handle, {"name": "Form Session Ada"})
         saved = self.Session.save(handle)
         partner = self.env["res.partner"].browse(saved["res_id"])
         self.assertTrue(partner.exists())
         self.assertEqual(partner.name, "Form Session Ada")
 
-    def test_onchange_company_type(self):
+    def test_onchange_vat_sets_is_company(self):
         photo = self.Session.open(view="base.view_partner_form")
         handle = photo["handle"]
         names = {field["name"] for field in photo["fields"]}
-        self.assertNotIn("is_company", names)
-        self.assertIn("company_type", names)
+        self.assertNotIn("avatar_128", names)
+        self.assertIn("vat", names)
         self.Session.set(handle, {
             "name": "Form Session Company",
-            "company_type": "company",
+            "vat": "BE0477472701",
         })
         saved = self.Session.save(handle)
         partner = self.env["res.partner"].browse(saved["res_id"])
@@ -85,7 +85,7 @@ class TestFormSessionPartner(TransactionCase):
         handle = photo["handle"]
         self.Session.set(handle, {"name": "Form Session Refuse"})
         with self.assertRaises(UserError):
-            self.Session.set(handle, {"is_company": True})
+            self.Session.set(handle, {"avatar_128": ""})
         with self.assertRaises(UserError):
             self.Session.set(handle, {"no_such_partner_field": 1})
         saved = self.Session.save(handle)
@@ -139,15 +139,10 @@ class TestFormSessionPartner(TransactionCase):
             self.env.ref("base.model_ir_actions_act_window").id,
             self.env.ref("base.model_ir_ui_view").id,
         ]
-        self.env["ir.model.access"].search([
+        self.env["ir.access"].search([
             ("model_id", "in", catalog_models),
-            ("perm_read", "=", True),
-        ]).write({
-            "perm_read": False,
-            "perm_write": False,
-            "perm_create": False,
-            "perm_unlink": False,
-        })
+            ("for_read", "=", True),
+        ]).write({"active": False})
         session = self.Session.with_user(user)
         result = session.views("res.partner")
         xmlids = {row.get("xmlid") for row in result.get("actions", [])}

@@ -29,9 +29,13 @@ class TestReviewChatter(TransactionCase):
         cls.partner = cls.env["res.partner"].create({"name": "No review mixin"})
 
     def _thread_values(self, record):
-        store = Store()
-        record._thread_to_store(store, [], request_list=["unreviewedMessageCount"])
-        threads = store.get_result().get("mail.thread", [])
+        store = Store().add(
+            record,
+            "_store_thread_fields",
+            fields_params={"request_list": ["unreviewedMessageCount"]},
+            as_thread=True,
+        )
+        threads = store._build_result().get("mail.thread", [])
         return next((t for t in threads if t["id"] == record.id and t["model"] == record._name), {})
 
     def test_thread_data_carries_the_count(self):
@@ -68,5 +72,10 @@ class TestReviewChatter(TransactionCase):
         with patch.object(Users, "_bus_send", spy):
             self.service.action_mark_external_messages_reviewed()
         self.assertEqual(self.service.unreviewed_message_count, 0)
-        threads = [t for users, message in sent if users == follower for t in message.get("mail.thread", [])]
+        threads = [
+            t
+            for users, message in sent
+            if users == follower
+            for t in (message.as_dict() if isinstance(message, Store) else message).get("mail.thread", [])
+        ]
         self.assertIn(0, [t.get("unreviewedMessageCount") for t in threads if t["id"] == self.service.id])

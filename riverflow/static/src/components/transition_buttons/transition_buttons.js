@@ -1,34 +1,36 @@
 /** @odoo-module **/
 
 import { registry } from "@web/core/registry";
+import { onWillRender, render, useLayoutEffect } from "@web/owl2/utils";
 import { standardFieldProps } from "@web/views/fields/standard_field_props";
-import { Component, onWillRender, useEffect, useExternalListener, useRef, useState } from "@odoo/owl";
+import { Component, proxy, signal, t, useListener, useProps } from "@odoo/owl";
 import { useService } from "@web/core/utils/hooks";
 import { throttleForAnimation } from "@web/core/utils/timing";
 import { DateTimeInput } from "@web/core/datetime/datetime_input";
 import { Dropdown } from "@web/core/dropdown/dropdown";
 import { DropdownItem } from "@web/core/dropdown/dropdown_item";
+import { resolveShortcutIcon } from "@oteny_shortcut/fields/fa_icon/fa_icons";
 
 export class TransitionButtons extends Component {
     static template = "riverflow.TransitionButtons";
     static components = { DateTimeInput, Dropdown, DropdownItem };
-    static props = {
+    props = useProps({
         ...standardFieldProps,
-        maxButtons: { type: String, optional: true },
-        layout: { type: String, optional: true },
-        viewType: { type: String, optional: true },
-    };
+        maxButtons: t.string().optional(),
+        layout: t.string().optional(),
+        viewType: t.string().optional(),
+    });
+    inputRef = signal.ref();
+    projectDeadlineInput = signal.ref();
+    headerButtonsRef = signal.ref();
+    headerDropdownRef = signal.ref();
 
     setup() {
         this.orm = useService("orm");
         this.action = useService("action");
         this.notification = useService("notification");
-        this.inputRef = useRef("inputElement");
-        this.projectDeadlineInput = useRef("projectDeadlineInput");
-        this.headerButtonsRef = useRef("headerButtons");
-        this.headerDropdownRef = useRef("headerDropdown");
         this.expandedTemplates = new Set();
-        this.state = useState({
+        this.state = proxy({
             projectDeadline: null,
             searchQuery: "",
         });
@@ -47,8 +49,8 @@ export class TransitionButtons extends Component {
             this.fieldValue(this.props).layout === "form_header" ||
             this.props.viewType === "form"
         ) {
-            useEffect(() => this.adjustHeaderButtons());
-            useExternalListener(
+            useLayoutEffect(() => this.adjustHeaderButtons());
+            useListener(
                 window,
                 "resize",
                 throttleForAnimation(() => this.adjustHeaderButtons())
@@ -73,8 +75,8 @@ export class TransitionButtons extends Component {
      * event runs this method again, which then changes nothing.
      */
     adjustHeaderButtons() {
-        const buttonsEl = this.headerButtonsRef.el;
-        const dropdownEl = this.headerDropdownRef.el;
+        const buttonsEl = this.headerButtonsRef();
+        const dropdownEl = this.headerDropdownRef();
         if (!buttonsEl || !dropdownEl) {
             return;
         }
@@ -175,17 +177,12 @@ export class TransitionButtons extends Component {
         return this.fieldValueState.buttons;
     }
 
-    buttonIconClass(button) {
-        let class_name = "icon_span";
-        if (button.icon)
-            class_name += " fa " + button.icon;
-        return class_name;
+    buttonIcon(button) {
+        return resolveShortcutIcon(button.icon);
     }
 
-    iconClass() {
-        if (this.fieldValueState.workflow_icon)
-            return "fa " + this.fieldValueState.workflow_icon;
-        else return "";
+    workflowIcon() {
+        return resolveShortcutIcon(this.fieldValueState.workflow_icon);
     }
 
     useFullListLayout() {
@@ -307,7 +304,7 @@ export class TransitionButtons extends Component {
     }
 
     onSpanClick() {
-        const inputElement = this.inputRef.el;
+        const inputElement = this.inputRef();
         if (inputElement) {
             inputElement.focus();
             inputElement.click();
@@ -357,7 +354,7 @@ export class TransitionButtons extends Component {
         } else {
             this.expandedTemplates.add(index);
         }
-        this.render();
+        render(this);
     }
 
     isTemplateExpanded(index) {
@@ -371,7 +368,7 @@ export class TransitionButtons extends Component {
         // Only toggle if it's a top-level item
         if (button.indent_level === 0) {
             button.checked = !button.checked;
-            this.render();
+            render(this);
         }
     }
 

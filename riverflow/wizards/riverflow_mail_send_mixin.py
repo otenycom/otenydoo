@@ -50,7 +50,7 @@ class RiverflowMailSendMixin(models.AbstractModel):
             domain.strip().lower()
             for domain in self.env["ir.config_parameter"]
             .sudo()
-            .get_param("riverflow.restrict_email_recipients_to", "")
+            .get_str("riverflow.restrict_email_recipients_to", "")
             .split(",")
             if domain.strip()
         ]

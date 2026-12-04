@@ -4,16 +4,15 @@
          document record shows only Log note (plan riverflow/plans/chatter-send-message.md). -->
     <t t-inherit="mail.Chatter" t-inherit-mode="extension">
         <xpath expr="//button[hasclass('o-mail-Chatter-sendMessage')]" position="attributes">
-            <attribute name="t-if">!riverflowHidesSendMessage</attribute>
+            <attribute name="t-if">!this.riverflowHidesSendMessage</attribute>
         </xpath>
         <xpath expr="//button[hasclass('o-mail-Chatter-sendMessage')]" position="before">
-            <button t-if="state.thread.riverflowEmailMode === 'send_email'"
+            <button t-if="this.state.thread.riverflowEmailMode === 'send_email'"
                 class="o-riverflow-Chatter-sendEmail btn btn-primary text-nowrap me-1"
-                t-att-class="{ 'my-2': !props.compactHeight }"
-                t-att-disabled="!state.thread.canPostMessage and props.threadId"
+                t-att-disabled="!this.state.thread.canPostMessage and this.thread().id"
                 title="Send an e-mail through the workflow: the e-mail transition of this state, a reply to the last e-mail, or a new Send Email service"
-                data-hotkey="m" t-on-click="onClickRiverflowSendEmail">
-                <i class="fa fa-envelope me-1" aria-hidden="true"/>Send Email
+                data-hotkey="m" t-on-click="this.onClickRiverflowSendEmail">
+                <i class="oi oi-filled me-1" data-icon="mail" aria-hidden="true"/>Send Email
             </button>
         </xpath>
     </t>

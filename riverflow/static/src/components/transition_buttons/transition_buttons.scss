@@ -82,8 +82,8 @@
             text-align: left;
         }
 
-        .fa-chevron-right,
-        .fa-chevron-down {
+        [data-icon='chevron_right'],
+        [data-icon='expand_more'] {
             cursor: pointer;
             margin-left: 0.5rem;
             width: 1rem;

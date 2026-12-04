@@ -39,7 +39,7 @@
                     </div>
                     <div class="o_oteny_article_meta">
                         <span invisible="not is_locked">
-                            <i class="fa fa-lock me-1" />Read-only: code or module data owns this article
+                            <i class="oi me-1" data-icon="lock" />Read-only: code or module data owns this article
                         </span>
                         <span invisible="is_locked">
                             Last changed <field name="write_date" options="{'show_time': false}" />

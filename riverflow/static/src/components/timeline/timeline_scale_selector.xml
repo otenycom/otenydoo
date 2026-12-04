@@ -22,15 +22,15 @@
                     <div class="d-flex align-items-center gap-1">
                         <label>From </label>
                         <span class="o_timeline_scale_picker o_input cursor-pointer px-1"
-                            t-ref="start-picker"
+                            t-ref="this.startPickerRef"
                             t-on-click="() => this.startPicker.open()">
-                            <t t-esc="this.getFormattedDate(this.pickerValues.startDate)" />
+                            <t t-out="this.getFormattedDate(this.pickerValues.startDate)" />
                         </span>
                         <label>to </label>
                         <span class="o_timeline_scale_picker o_input cursor-pointer px-1"
-                            t-ref="stop-picker"
+                            t-ref="this.stopPickerRef"
                             t-on-click="() => this.stopPicker.open()">
-                            <t t-esc="this.getFormattedDate(this.pickerValues.stopDate)" />
+                            <t t-out="this.getFormattedDate(this.pickerValues.stopDate)" />
                         </span>
                         <button class="btn btn-sm btn-primary ms-1"
                             t-on-click="() => this.onApply()">

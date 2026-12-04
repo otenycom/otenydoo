@@ -1,6 +1,6 @@
 {
     "name": "Parallel Test Runner",
-    "version": "19.0.1.173",
+    "version": "20.0.1.173",
     "author": "Oteny",
     "category": "Technical",
     "summary": "Parallelizes Odoo test execution by cloning the test database and running batches in worker subprocesses",

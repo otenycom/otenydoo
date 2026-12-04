@@ -131,9 +131,13 @@ class TestChatterSendEmail(TransactionCase):
         )
 
     def _thread_values(self, record):
-        store = Store()
-        record._thread_to_store(store, [], request_list=["riverflowEmailMode"])
-        threads = store.get_result().get("mail.thread", [])
+        store = Store().add(
+            record,
+            "_store_thread_fields",
+            fields_params={"request_list": ["riverflowEmailMode"]},
+            as_thread=True,
+        )
+        threads = store._build_result().get("mail.thread", [])
         return next((t for t in threads if t["id"] == record.id and t["model"] == record._name), {})
 
     # ---- the button ------------------------------------------------------------------

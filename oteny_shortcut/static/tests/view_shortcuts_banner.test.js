@@ -90,7 +90,7 @@ test("the banner lists the shortcut favorites in sequence order and a click togg
     // Sequence order; a plain favorite and the filters whose expression is
     // false here are not buttons.
     expect(queryAllTexts(".view-shortcuts-banner button")).toEqual(["Done", "Todo"]);
-    expect(".view-shortcuts-banner button .fa-check").toHaveCount(1);
+    expect(".view-shortcuts-banner button [data-icon='check']").toHaveCount(1);
     // "Form default" did not narrow the list at open, and stays in the menu.
     expect(".o_data_row").toHaveCount(3);
     expect(".o_searchview .o_facet_values").toHaveCount(0);

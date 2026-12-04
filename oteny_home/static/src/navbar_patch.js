@@ -1,5 +1,6 @@
 import { useBus } from "@web/core/utils/hooks";
 import { patch } from "@web/core/utils/patch";
+import { render } from "@web/owl2/utils";
 import { NavBar } from "@web/webclient/navbar/navbar";
 
 const HOME_SCREEN_TAG = "oteny_home.home_screen";
@@ -9,7 +10,7 @@ patch(NavBar.prototype, {
         super.setup();
         // The top bar shows no app while the home screen is open, so it must
         // render again when the action changes, not only when the app changes.
-        useBus(this.env.bus, "ACTION_MANAGER:UI-UPDATED", () => this.render());
+        useBus(this.env.bus, "ACTION_MANAGER:UI-UPDATED", () => render(this));
     },
 
     get isHomeScreenOpen() {

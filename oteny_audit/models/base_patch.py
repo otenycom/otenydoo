@@ -1196,9 +1196,10 @@ def patched_write(self, vals):
         if "logged_changes" in audit_data:
             logged_changes = audit_data["logged_changes"]
             for field in scalar_fields.values():
-                if field in logged_changes:
+                fkey = (field.model_name, field.name)
+                if fkey in logged_changes:
                     # Remove the records being written from the set of logged changes for this field.
-                    logged_changes[field] -= set(self.ids)
+                    logged_changes[fkey] -= set(self.ids)
 
         dirty_fields = self.env._field_dirty
         # Pre-fetch scalar fields not in cache to get their old values without
@@ -1221,7 +1222,7 @@ def patched_write(self, vals):
                     # First modification: capture old value from cache if present
                     if self.env.cache.contains(record, field):
                         old_val = self.env.cache.get(record, field)
-                        audit_data["old_values"][field][record.id] = old_val
+                        audit_data["old_values"][(field.model_name, field.name)][record.id] = old_val
 
     # Perform the original write for ALL fields
     result = original_write(self, vals)
@@ -1358,7 +1359,7 @@ def patched_flush(self, fnames=None):
             batch_ids = dirty_ids
 
         # Filter out changes that have already been logged in this transaction
-        unlogged_ids = batch_ids - logged_changes[field]
+        unlogged_ids = batch_ids - logged_changes[(field.model_name, field.name)]
 
         if unlogged_ids:
             batches[name] = unlogged_ids
@@ -1391,12 +1392,13 @@ def patched_flush(self, fnames=None):
     active_ids = set()
     for name, rids in batches.items():
         field = loggable_fields_dict[name]
+        fkey = (field.model_name, field.name)
         keep = set()
         for rid in rids:
             if rid in skipped_ids:
                 continue
             if rid in insert_log_ids and name not in parent_fields:
-                logged_changes[field].add(rid)
+                logged_changes[fkey].add(rid)
                 continue
             keep.add(rid)
         if keep:
@@ -1408,12 +1410,13 @@ def patched_flush(self, fnames=None):
         if "old_values" in audit_data:
             audit_old_values = audit_data["old_values"]
             for name, field in loggable_fields_dict.items():
-                if field in audit_old_values:
-                    field_old_values = audit_old_values[field]
+                fkey = (field.model_name, field.name)
+                if fkey in audit_old_values:
+                    field_old_values = audit_old_values[fkey]
                     for rid in batches.get(name, ()):
                         field_old_values.pop(rid, None)
                     if not field_old_values:
-                        del audit_old_values[field]
+                        del audit_old_values[fkey]
         return
 
     # Collect old values only for records/fields that still need diffing
@@ -1423,7 +1426,8 @@ def patched_flush(self, fnames=None):
 
     for name, rids in active_batches.items():
         field = loggable_fields_dict[name]
-        field_old_values = audit_old_values.get(field, {})
+        fkey = (field.model_name, field.name)
+        field_old_values = audit_old_values.get(fkey, {})
         for rid in rids:
             if rid in field_old_values:
                 old_values.setdefault(rid, {})[name] = field_old_values[rid]
@@ -1480,7 +1484,7 @@ def patched_flush(self, fnames=None):
         active_records.fetch(need_fetch_fields)
 
     if "most_recent_logs" not in audit_data:
-        audit_data["most_recent_logs"] = defaultdict(lambda: defaultdict(dict))
+        audit_data["most_recent_logs"] = defaultdict(dict)
     most_recent_logs = audit_data["most_recent_logs"]
 
     insert_changes = defaultdict(set)
@@ -1490,6 +1494,7 @@ def patched_flush(self, fnames=None):
 
     for name, rids in active_batches.items():
         field = loggable_fields_dict[name]
+        fkey = (field.model_name, field.name)
         is_m2o = field.type == "many2one"
         for rid in rids:
             record = active_by_id[rid]
@@ -1503,11 +1508,11 @@ def patched_flush(self, fnames=None):
                 # commit (_parent_refs_for_insert_transaction).
                 if old_val != new_val:
                     insert_changes[record].add(name)
-                logged_changes[field].add(rid)
+                logged_changes[fkey].add(rid)
                 continue
 
             if old_val != new_val:
-                most_recent = most_recent_logs[field].get(rid)
+                most_recent = most_recent_logs[fkey].get(rid)
                 if (
                     most_recent
                     and most_recent.get("old_value") == old_val
@@ -1570,7 +1575,7 @@ def patched_flush(self, fnames=None):
                     "change_type": "u",
                 }
             )
-            most_recent_logs[field][rid] = {"old_value": old_val, "new_value": new_val}
+            most_recent_logs[(field.model_name, field.name)][rid] = {"old_value": old_val, "new_value": new_val}
 
     if insert_changes:
         _parent_refs_for_insert_transaction(self.env, self, insert_log_ids, insert_changes)
@@ -1580,20 +1585,21 @@ def patched_flush(self, fnames=None):
         for log in logs:
             field = self._fields.get(log["field_name"])
             if field:
-                logged_changes[field].add(log["record_id"])
+                logged_changes[(field.model_name, field.name)].add(log["record_id"])
 
     # Clear old_values after flush
     if "old_values" in audit_data:
         # Only clear the fields/records we just flushed
         audit_old_values = audit_data["old_values"]
         for name, field in loggable_fields_dict.items():
-            if field in audit_old_values:
-                field_old_values = audit_old_values[field]
+            fkey = (field.model_name, field.name)
+            if fkey in audit_old_values:
+                field_old_values = audit_old_values[fkey]
                 for rid in batches.get(name, []):
                     field_old_values.pop(rid, None)
                 # If no more records for this field, remove the field entry
                 if not field_old_values:
-                    del audit_old_values[field]
+                    del audit_old_values[fkey]
 
 
 # Apply all patches

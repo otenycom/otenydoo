@@ -12,7 +12,7 @@ import {
     onRpc,
     patchWithCleanup,
 } from "@web/../tests/web_test_helpers";
-import { SIZES, utils as uiUtils } from "@web/core/ui/ui_service";
+import { SIZES, utils as uiUtils } from "@web/core/ui/ui_utils";
 
 // The article form (oteny_article): the left column shows the tree of
 // contents with the branch of the open article opened, a click loads another

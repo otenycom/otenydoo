@@ -15,6 +15,6 @@ class IrHttp(models.AbstractModel):
         on the server, as sudo, so the form needs no request at all (2026-10-07).
         """
         info = super().session_info()
-        toggle = self.env["ir.config_parameter"].sudo().get_param("oteny_shortcut.form_wide_toggle", "True")
+        toggle = self.env["ir.config_parameter"].sudo().get_str("oteny_shortcut.form_wide_toggle", "True")
         info["oteny_form_wide_toggle"] = toggle != "False"
         return info

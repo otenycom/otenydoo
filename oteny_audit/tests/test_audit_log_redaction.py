@@ -68,7 +68,7 @@ class TestAuditLogRedaction(TransactionCase):
                 "access_token": self.SECRET,
                 "vault_handle": self.SECRET,
                 "stripe_secret_key": self.SECRET,
-                "ssl_private_key": base64.b64encode(self.PEM),
+                "ssl_private_key": base64.b64encode(self.PEM).decode(),
                 "token_payload": {"bearer": self.SECRET},
                 "retry_token": 7,
                 "cache_key": "places:schiphol",

@@ -223,11 +223,13 @@ class RiverflowTransition(models.Model):
 
     @api.depends("icon", "name", "action_id.icon")
     def _compute_icon_name_html(self):
+        from odoo.addons.oteny_shortcut.icons import resolve_icon
+
         for record in self:
-            icon = record.icon or record.action_id.icon
-            if icon:
+            material_icon = resolve_icon(record.icon or record.action_id.icon)
+            if material_icon:
                 record.icon_name_html = (
-                    f'<span><span class="fa {escape(icon)}"></span>&nbsp;{escape(record.name)}</span>'
+                    f'<span><span class="oi" data-icon="{escape(material_icon)}"></span>&nbsp;{escape(record.name)}</span>'
                 )
             else:
                 record.icon_name_html = escape(record.name)

@@ -14,8 +14,8 @@ import { patch } from "@web/core/utils/patch";
  * A board shows the tint only when its view loads the two fields, as a list does.
  */
 patch(KanbanRecord.prototype, {
-    getRecordClasses() {
-        let classNames = super.getRecordClasses();
+    getCardClasses() {
+        let classNames = super.getCardClasses();
         const { data } = this.props.record;
         if (data.highlight_row) {
             classNames += " row-bg-" + (data.highlight_row_type || "info");

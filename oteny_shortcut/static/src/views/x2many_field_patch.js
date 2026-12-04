@@ -1,10 +1,11 @@
 /** @odoo-module **/
 
-import { onMounted, onWillStart, useEffect, useRef, useState, useSubEnv } from "@odoo/owl";
+import { onMounted, onWillStart, proxy, signal } from "@odoo/owl";
 import { Domain } from "@web/core/domain";
 import { user } from "@web/core/user";
 import { useService } from "@web/core/utils/hooks";
 import { patch } from "@web/core/utils/patch";
+import { useLayoutEffect, useSubEnv } from "@web/owl2/utils";
 import { X2ManyField } from "@web/views/fields/x2many/x2many_field";
 import { X2ManyShortcutsRow } from "@oteny_shortcut/components/x2many_shortcuts_row/x2many_shortcuts_row";
 import { isShortcutShown, showWhenContext } from "@oteny_shortcut/views/show_when";
@@ -109,12 +110,13 @@ patch(X2ManyField.prototype, {
         // matchedIds: null while no filter is active; otherwise the Set of
         // record ids the active filter matches. The list renderer reads it
         // through the environment to hide the other rows.
-        this.shortcutState = useState({
+        this.shortcutState = proxy({
             shortcuts: [],
             activeId: null,
             matchedIds: null,
             toolbarSelector: null,
         });
+        this._shortcutRootRef = signal.ref();
         useSubEnv({ x2manyShortcuts: this.shortcutState });
         if (this.props.viewMode !== "list") {
             return;
@@ -122,10 +124,9 @@ patch(X2ManyField.prototype, {
         this._shortcutOrm = useService("orm");
         this._shortcutOriginalLimit = null;
         this._shortcutPending = null;
-        this._shortcutRootRef = useRef("x2manyShortcutRoot");
 
         onMounted(() => {
-            const toolbar = findShortcutToolbar(this._shortcutRootRef.el);
+            const toolbar = findShortcutToolbar(this._shortcutRootRef());
             if (toolbar) {
                 if (!toolbar.id) {
                     toolbar.id = `o_x2many_shortcut_toolbar_${++toolbarCount}`;
@@ -147,7 +148,7 @@ patch(X2ManyField.prototype, {
 
         // The parent record reloads after a save or an onchange and the list
         // then holds new row datapoints, so the matches are computed again.
-        useEffect(
+        useLayoutEffect(
             () => {
                 if (this.shortcutState.activeId !== null) {
                     this._refreshShortcutMatches();

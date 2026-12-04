@@ -2,12 +2,12 @@
 <templates xml:space="preserve">
     <t t-name="riverflow.TimingWidget">
         <span>
-            <span t-att-class="dateClass" t-att-title="date">
-                <t t-esc="date"/>
+            <span t-att-class="this.dateClass" t-att-title="this.date">
+                <t t-out="this.date"/>
             </span>
 
-            <t t-if="relativedays">
-                (<t t-esc="relativedays" t-att-title="relativedays"/>)
+            <t t-if="this.relativedays">
+                (<t t-out="this.relativedays"/>)
             </t>
 
             <!-- Too much info -->

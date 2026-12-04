@@ -5,6 +5,7 @@ import { Domain } from "@web/core/domain";
 import { KanbanRenderer } from "@web/views/kanban/kanban_renderer";
 import { patch } from "@web/core/utils/patch";
 import { useService } from "@web/core/utils/hooks";
+import { render } from "@web/owl2/utils";
 
 /**
  * A kanban grouped by the workflow state never writes the state when a card is
@@ -52,8 +53,9 @@ patch(KanbanRenderer.prototype, {
         );
     },
 
-    async sortRecordDrop(dataRecordId, dataGroupId, params) {
-        const { parent } = params;
+    async sortRecordDrop(dataRecordId, params) {
+        const { element, parent } = params;
+        const dataGroupId = element?.parentElement?.dataset.id;
         if (
             !this.isRiverflowStateBoard ||
             !parent?.classList.contains("o_kanban_hover") ||
@@ -158,7 +160,7 @@ patch(KanbanRenderer.prototype, {
             this.riverflowCardToShow = card.id;
             // Draw again, so the scroll in onPatched also runs when the reload had
             // already drawn the board before the card was known.
-            this.render();
+            render(this);
         }
     },
 
@@ -166,7 +168,7 @@ patch(KanbanRenderer.prototype, {
         if (!this.riverflowCardToShow) {
             return;
         }
-        const cardEl = this.rootRef.el?.querySelector(
+        const cardEl = this.rootRef()?.querySelector(
             `.o_kanban_record[data-id="${this.riverflowCardToShow}"]`
         );
         if (cardEl) {

@@ -1,6 +1,6 @@
 {
     "name": "Riverflow",
-    "version": "19.0.1.1481",
+    "version": "20.0.1.1481",
     "depends": ["base", "mail", "oteny_shortcut", "oteny_bot"],
     "author": "Vriend Studio",
     "category": "Workflow",
@@ -10,7 +10,6 @@
     # data files always loaded at installation
     "data": [
         "security/riverflow_security.xml",
-        "security/ir.model.access.csv",
         "data/riverflow_teams_data.xml",
         "wizards/riverflow_transition_wizard_view.xml",
         "wizards/riverflow_service_wizard_view.xml",
@@ -51,6 +50,7 @@
         "data/riverflow_train_ticket_workflow.xml",
         "data/ir_config_parameter_data.xml",
         "data/riverflow_bot_cron.xml",
+        'security/ir.access.csv',
     ],
     "assets": {
         # Before owl.js, which captures requestAnimationFrame when it loads: on a

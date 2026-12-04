@@ -53,14 +53,14 @@ class TestCloudFilestoreCache(CloudFilestoreReadMixin, TransactionCase):
     def test_limit_and_may_cache(self):
         attachment = self.env["ir.attachment"]
         params = self.env["ir.config_parameter"].sudo()
-        params.set_param("oteny_cloud_filestore.cache_limit_mb", "8")
+        params.set_str("oteny_cloud_filestore.cache_limit_mb", "8")
         self.assertEqual(attachment._cloud_filestore_cache_limit(), 8 * 1024 * 1024)
         self.assertTrue(attachment._cloud_filestore_may_cache(2 * 1024 * 1024))
         self.assertFalse(attachment._cloud_filestore_may_cache(2 * 1024 * 1024 + 1))
-        params.set_param("oteny_cloud_filestore.cache_limit_mb", "0")
+        params.set_str("oteny_cloud_filestore.cache_limit_mb", "0")
         self.assertFalse(attachment._cloud_filestore_may_cache(1))
         for bad in ("lots", "-5", "inf"):
-            params.set_param("oteny_cloud_filestore.cache_limit_mb", bad)
+            params.set_str("oteny_cloud_filestore.cache_limit_mb", bad)
             with self.assertLogs(LOGGER, "WARNING"):
                 self.assertEqual(attachment._cloud_filestore_cache_limit(), 100 * 1024 * 1024)
 
@@ -129,7 +129,7 @@ class TestCloudFilestoreCache(CloudFilestoreReadMixin, TransactionCase):
     def test_bucket_read_fills_and_marks_at_once(self):
         attachment = self._bucket_only_attachment_of(SMALL)
         self.mode = "clone"  # a clone fills the cache too
-        self.assertEqual(attachment._file_read(attachment.store_fname), SMALL)
+        self.assertEqual(attachment._file_read().content, SMALL)
         self.assertTrue(self._local(attachment), "the read left a cache copy")
         self.cache_write.assert_called_once_with(
             ANY, "_cloud_filestore_cache_mark", attachment.store_fname, len(SMALL)
@@ -145,7 +145,7 @@ class TestCloudFilestoreCache(CloudFilestoreReadMixin, TransactionCase):
         self.assertAlmostEqual(self._row(attachment.store_fname).reads, 2, places=3)
         # The next read is local and counts without a new fill.
         with patch.object(self.fake, "get", wraps=self.fake.get) as get:
-            self.assertEqual(attachment._file_read(attachment.store_fname), SMALL)
+            self.assertEqual(attachment._file_read().content, SMALL)
         get.assert_not_called()
         self.assertEqual(self.cache_write.call_count, 1)
         self.assertEqual(self._buffer()[attachment.store_fname], 2)
@@ -154,15 +154,15 @@ class TestCloudFilestoreCache(CloudFilestoreReadMixin, TransactionCase):
         """An unmarked local file means "must stay": a cache copy whose mark failed must not stay."""
         attachment = self._bucket_only_attachment_of(SMALL)
         self.cache_write.side_effect = lambda *args: False
-        self.assertEqual(attachment._file_read(attachment.store_fname), SMALL)
+        self.assertEqual(attachment._file_read().content, SMALL)
         self.assertFalse(self._local(attachment))
         self.assertFalse(self._row(attachment.store_fname))
 
     def test_partial_or_large_read_never_fills(self):
         small = self._bucket_only_attachment_of(SMALL)
         large = self._bucket_only_attachment_of(LARGE)
-        self.assertEqual(small._file_read(small.store_fname, size=5), SMALL[:5])
-        self.assertEqual(large._file_read(large.store_fname), LARGE)
+        self.assertEqual(small._cloud_filestore_read(small.store_fname, size=5)[0], SMALL[:5])
+        self.assertEqual(large._file_read().content, LARGE)
         self.assertFalse(self._local(small))
         self.assertFalse(self._local(large))
         self.cache_write.assert_not_called()
@@ -173,7 +173,7 @@ class TestCloudFilestoreCache(CloudFilestoreReadMixin, TransactionCase):
         model = type(attachment)
         disk_full = patch.object(model, "_cloud_filestore_write_new_file", side_effect=OSError("disk full"))
         with disk_full, self.assertLogs(LOGGER, "WARNING") as logs:
-            self.assertEqual(attachment._file_read(attachment.store_fname), SMALL)
+            self.assertEqual(attachment._file_read().content, SMALL)
         self.assertIn("cache copy", logs.output[0])
         self.cache_write.assert_not_called()
         self.assertEqual(self._buffer()[attachment.store_fname], 1)
@@ -193,7 +193,7 @@ class TestCloudFilestoreCache(CloudFilestoreReadMixin, TransactionCase):
         self.mode = "clone"  # a clone's own file stays local, without a mark
         attachment = self.env["ir.attachment"].create({"name": "own.bin", "raw": SMALL})
         self.assertTrue(self._local(attachment))
-        self.assertEqual(attachment._file_read(attachment.store_fname), SMALL)
+        self.assertEqual(attachment._file_read().content, SMALL)
         counts = self._buffer()
         self.assertEqual(counts[attachment.store_fname], 1)
         self.cache._cloud_filestore_cache_flush(counts)
@@ -202,18 +202,18 @@ class TestCloudFilestoreCache(CloudFilestoreReadMixin, TransactionCase):
     def test_no_count_when_off(self):
         self.mode = "off"
         attachment = self.env["ir.attachment"].create({"name": "plain.bin", "raw": SMALL})
-        attachment._file_read(attachment.store_fname)
+        attachment._file_read()
         self.assertNotIn(attachment.store_fname, self._buffer())
 
     def test_counts_are_written_at_most_once_a_minute(self):
         self.mode = "clone"
         attachment = self.env["ir.attachment"].create({"name": "own.bin", "raw": SMALL})
         dbname = self.env.cr.dbname
-        attachment._file_read(attachment.store_fname)
+        attachment._file_read()
         self.cache_write.assert_not_called()
         # A minute later the next read hands the whole buffer over and empties it.
         ir_attachment_module._CACHE_FLUSHED_AT[dbname] -= ir_attachment_module.CACHE_FLUSH_SECONDS
-        attachment._file_read(attachment.store_fname)
+        attachment._file_read()
         self.cache_write.assert_called_once_with(
             ANY, "_cloud_filestore_cache_flush", {attachment.store_fname: 2}
         )
@@ -298,7 +298,7 @@ class TestCloudFilestoreCache(CloudFilestoreReadMixin, TransactionCase):
         damaged = SMALL.replace(b"a small", b"A small")  # the same size, other bytes
         self.fake.objects[attachment.store_fname] = damaged
         with self.assertLogs(LOGGER, "WARNING") as logs:
-            self.assertEqual(attachment._file_read(attachment.store_fname), damaged)
+            self.assertEqual(attachment._file_read().content, damaged)
         self.assertIn("do not match its name", logs.output[0])
         self.assertFalse(self._local(attachment))
         self.assertFalse(self._temp_files())
@@ -347,16 +347,16 @@ class TestCloudFilestoreCache(CloudFilestoreReadMixin, TransactionCase):
         # A read from the bucket never fills it: the file of a local-only row must not come from the bucket.
         os.unlink(local_only._full_path(local_only.store_fname))
         self.cache_write.reset_mock()
-        self.assertEqual(local_only._file_read(local_only.store_fname), SMALL)
+        self.assertEqual(local_only._file_read().content, SMALL)
         self.assertFalse(self._local(local_only))
         self.cache_write.assert_not_called()
 
     def _bucket_only_attachment_of(self, raw):
         """A file that is only in the bucket: saved while the cache keeps nothing."""
         params = self.env["ir.config_parameter"].sudo()
-        params.set_param("oteny_cloud_filestore.cache_limit_mb", "0")
+        params.set_str("oteny_cloud_filestore.cache_limit_mb", "0")
         attachment = self._bucket_only_attachment(raw)
-        params.set_param("oteny_cloud_filestore.cache_limit_mb", SMALL_LIMIT_MB)
+        params.set_str("oteny_cloud_filestore.cache_limit_mb", SMALL_LIMIT_MB)
         return attachment
 
 
@@ -390,6 +390,8 @@ class TestCloudFilestoreCacheEviction(CloudFilestoreReadMixin, TransactionCase):
         if local:
             path = self.attachment._full_path(name)
             os.makedirs(os.path.dirname(path), exist_ok=True)
+            if os.path.exists(path):
+                os.unlink(path)
             with open(path, "wb") as local_file:
                 local_file.write(b"x" * size)
         if bucket:
@@ -540,7 +542,7 @@ class TestCloudFilestoreCacheHttp(CloudFilestoreReadMixin, HttpCase):
 
     def test_second_download_comes_from_local_disk(self):
         attachment = self._bucket_only_attachment(b"read once from the bucket")
-        self.env["ir.config_parameter"].sudo().set_param("oteny_cloud_filestore.cache_limit_mb", "1")
+        self.env["ir.config_parameter"].sudo().set_str("oteny_cloud_filestore.cache_limit_mb", "1")
         with patch.object(self.fake, "get", wraps=self.fake.get) as get:
             first = self.url_open(f"/web/content/{attachment.id}?download=true")
             second = self.url_open(f"/web/content/{attachment.id}?download=true")
@@ -558,7 +560,7 @@ class TestCloudFilestoreCacheHttp(CloudFilestoreReadMixin, HttpCase):
         """The cache fill of a download never holds the whole file: it writes chunk by chunk (I2)."""
         raw = b"C" * 200000  # four chunks of 65536 bytes or less; a quarter of 1 MB is 262144 bytes
         attachment = self._bucket_only_attachment(raw)
-        self.env["ir.config_parameter"].sudo().set_param("oteny_cloud_filestore.cache_limit_mb", "1")
+        self.env["ir.config_parameter"].sudo().set_str("oteny_cloud_filestore.cache_limit_mb", "1")
         model = type(attachment)
         writes = []
         real_write = model._cloud_filestore_write_new_file
@@ -580,7 +582,7 @@ class TestCloudFilestoreCacheHttp(CloudFilestoreReadMixin, HttpCase):
     def test_damaged_object_is_sent_but_never_cached(self):
         """Wrong bytes give no cache copy; the download falls back to the chunked stream (I2)."""
         attachment = self._bucket_only_attachment(b"the right bytes")
-        self.env["ir.config_parameter"].sudo().set_param("oteny_cloud_filestore.cache_limit_mb", "1")
+        self.env["ir.config_parameter"].sudo().set_str("oteny_cloud_filestore.cache_limit_mb", "1")
         self.fake.objects[attachment.store_fname] = b"the wrong bytes"
         with self.assertLogs(LOGGER, "WARNING"):
             response = self.url_open(f"/web/content/{attachment.id}?download=true")
@@ -592,7 +594,7 @@ class TestCloudFilestoreCacheHttp(CloudFilestoreReadMixin, HttpCase):
 
     def test_download_that_breaks_off_during_the_fill_is_404(self):
         attachment = self._bucket_only_attachment(b"B" * 200000)
-        self.env["ir.config_parameter"].sudo().set_param("oteny_cloud_filestore.cache_limit_mb", "1")
+        self.env["ir.config_parameter"].sudo().set_str("oteny_cloud_filestore.cache_limit_mb", "1")
         self.fake.fail_after_chunks = 1
         with patch.object(type(attachment), "_cloud_filestore_alert") as alert, self.assertLogs(
             LOGGER, "WARNING"
@@ -615,7 +617,7 @@ class TestCloudFilestoreCacheHttp(CloudFilestoreReadMixin, HttpCase):
         # A quarter of 1 MB is 262144 bytes.
         raw = b"L" * 300000
         attachment = self._bucket_only_attachment(raw)
-        self.env["ir.config_parameter"].sudo().set_param("oteny_cloud_filestore.cache_limit_mb", "1")
+        self.env["ir.config_parameter"].sudo().set_str("oteny_cloud_filestore.cache_limit_mb", "1")
         with patch.object(self.fake, "get", wraps=self.fake.get) as get:
             response = self.url_open(f"/web/content/{attachment.id}?download=true")
         get.assert_not_called()
@@ -626,7 +628,7 @@ class TestCloudFilestoreCacheHttp(CloudFilestoreReadMixin, HttpCase):
 
     def test_cacheable_file_missing_in_bucket_is_404(self):
         attachment = self._bucket_only_attachment(b"lost in the bucket")
-        self.env["ir.config_parameter"].sudo().set_param("oteny_cloud_filestore.cache_limit_mb", "1")
+        self.env["ir.config_parameter"].sudo().set_str("oteny_cloud_filestore.cache_limit_mb", "1")
         self.fake.objects.clear()
         with self.assertLogs("odoo.addons.oteny_cloud_filestore", level="WARNING"):
             response = self.url_open(f"/web/content/{attachment.id}?download=true")

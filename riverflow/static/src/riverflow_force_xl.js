@@ -8,7 +8,7 @@ import { cookie } from "@web/core/browser/cookie";
 // form on regular forms, or attachment preview beside the form + chatter below
 // on forms with o_attachment_preview (e.g. credentials, invoices).
 //
-// import { utils, SIZES } from "@web/core/ui/ui_service";
+// import { utils, SIZES } from "@web/core/ui/ui_utils";
 // const orgUtilsGetSize = utils.getSize;
 // utils.getSize = () => {
 //     let size = orgUtilsGetSize();

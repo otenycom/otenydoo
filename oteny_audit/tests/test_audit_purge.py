@@ -167,7 +167,7 @@ class TestAuditPurge(TransactionCase):
             fresh = db_connect(self.env.cr.dbname).cursor()
             try:
                 fresh.execute("SELECT txid_current()")
-                params.set_param(Log._PURGE_VACUUM_AFTER_XID_PARAM, fresh.fetchone()[0])
+                params.set_str(Log._PURGE_VACUUM_AFTER_XID_PARAM, fresh.fetchone()[0])
                 fresh.commit()
             finally:
                 fresh.close()
@@ -177,5 +177,5 @@ class TestAuditPurge(TransactionCase):
             self.assertNotIn(other_pid, Log._purge_snapshot_holders(), "after its rollback it blocks no more")
         finally:
             other.close()
-        params.set_param(Log._PURGE_VACUUM_AFTER_XID_PARAM, False)
+        params.set_str(Log._PURGE_VACUUM_AFTER_XID_PARAM, False)
         self.assertEqual(Log._purge_snapshot_holders(), [], "no stored point, no wait")

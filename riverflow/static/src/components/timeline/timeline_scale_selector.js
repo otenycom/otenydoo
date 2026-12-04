@@ -1,11 +1,11 @@
 /** @odoo-module **/
 
-import { onWillUpdateProps, useState } from "@odoo/owl";
+import { onWillUpdateProps, proxy, signal, t, useProps } from "@odoo/owl";
 import { useDateTimePicker } from "@web/core/datetime/datetime_picker_hook";
 import { useDropdownState } from "@web/core/dropdown/dropdown_hooks";
 import { formatDate } from "@web/core/l10n/dates";
 import { usePopover } from "@web/core/popover/popover_hook";
-import { ViewScaleSelector } from "@web/views/view_components/view_scale_selector";
+import { ViewScaleSelector, viewScaleSelectorProps } from "@web/views/view_components/view_scale_selector";
 
 const { DateTime } = luxon;
 
@@ -24,19 +24,21 @@ const { DateTime } = luxon;
 export class TimelineScaleSelector extends ViewScaleSelector {
     static template = "riverflow.TimelineScaleSelector";
 
-    static props = {
-        ...ViewScaleSelector.props,
-        startDate: DateTime,
-        stopDate: DateTime,
-        selectCustomRange: Function,
-        minDate: { type: DateTime, optional: true },
-        maxDate: { type: DateTime, optional: true },
-    };
+    props = useProps({
+        ...viewScaleSelectorProps,
+        startDate: t.instanceOf(DateTime),
+        stopDate: t.instanceOf(DateTime),
+        selectCustomRange: t.function(),
+        minDate: t.instanceOf(DateTime).optional(),
+        maxDate: t.instanceOf(DateTime).optional(),
+    });
+    startPickerRef = signal.ref();
+    stopPickerRef = signal.ref();
 
     setup() {
         super.setup();
 
-        this.pickerValues = useState({
+        this.pickerValues = proxy({
             startDate: this.props.startDate,
             stopDate: this.props.stopDate,
         });
@@ -67,7 +69,7 @@ export class TimelineScaleSelector extends ViewScaleSelector {
         };
 
         this.startPicker = useDateTimePicker({
-            target: "start-picker",
+            target: this.startPickerRef,
             onApply: (date) => {
                 this.pickerValues.startDate = date;
                 if (this.pickerValues.stopDate < date) {
@@ -84,7 +86,7 @@ export class TimelineScaleSelector extends ViewScaleSelector {
         });
 
         this.stopPicker = useDateTimePicker({
-            target: "stop-picker",
+            target: this.stopPickerRef,
             onApply: (date) => {
                 this.pickerValues.stopDate = date;
                 if (date < this.pickerValues.startDate) {

@@ -18,14 +18,14 @@ class TestParameterCheck(TransactionCase):
     def _assert_refused(self, value, entry):
         for key in (FIRST_APPS, HIDDEN_APPS):
             with self.subTest(key=key), self.assertRaises(ValidationError) as caught:
-                self.params.set_param(key, value)
+                self.params.set_str(key, value)
             self.assertIn(key, str(caught.exception))
             self.assertIn(entry, str(caught.exception))
 
     def test_the_xmlids_of_apps_are_accepted(self):
         for key in (FIRST_APPS, HIDDEN_APPS):
-            self.params.set_param(key, " base.menu_management , base.menu_tests,")
-            self.assertEqual(self.params.get_param(key), " base.menu_management , base.menu_tests,")
+            self.params.set_str(key, " base.menu_management , base.menu_tests,")
+            self.assertEqual(self.params.get_str(key), " base.menu_management , base.menu_tests,")
 
     def test_an_entry_without_its_module_is_refused(self):
         self._assert_refused("base.menu_tests,menu_management", "menu_management")
@@ -40,10 +40,10 @@ class TestParameterCheck(TransactionCase):
         self._assert_refused("base.main_company", "base.main_company")
 
     def test_a_new_parameter_is_checked_too(self):
-        self.params.set_param(HIDDEN_APPS, False)
+        self.params.search([("key", "=", HIDDEN_APPS)]).unlink()
         with self.assertRaises(ValidationError):
-            self.params.set_param(HIDDEN_APPS, "menu_management")
+            self.params.set_str(HIDDEN_APPS, "menu_management")
 
     def test_the_check_leaves_other_parameters_alone(self):
-        self.params.set_param("oteny_home.test_other", "menu_management")
-        self.assertEqual(self.params.get_param("oteny_home.test_other"), "menu_management")
+        self.params.set_str("oteny_home.test_other", "menu_management")
+        self.assertEqual(self.params.get_str("oteny_home.test_other"), "menu_management")

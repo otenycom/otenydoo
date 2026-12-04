@@ -1,0 +1,2 @@
+id,name,model_id,group_id/id,operation,domain
+access_oteny_cloud_filestore_cache_system,oteny.cloud.filestore.cache system,oteny.cloud.filestore.cache,base.group_system,crud,

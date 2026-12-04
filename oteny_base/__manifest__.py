@@ -1,6 +1,6 @@
 {
     "name": "Oteny Base",
-    "version": "19.0.1.1",
+    "version": "20.0.1.1",
     "summary": "Shared Oteny base menus and webclient ergonomics.",
     "description": """
 A small module that the Oteny modules depend on. It holds the shared "Oteny"

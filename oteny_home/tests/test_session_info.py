@@ -17,8 +17,8 @@ class TestSessionInfo(HttpCase):
 
     def test_the_parameters_become_lists_of_xmlids(self):
         params = self.env["ir.config_parameter"].sudo()
-        params.set_param("oteny_home.first_apps", "base.menu_administration")
-        params.set_param("oteny_home.hidden_apps", " base.menu_management , base.menu_tests,")
+        params.set_str("oteny_home.first_apps", "base.menu_administration")
+        params.set_str("oteny_home.hidden_apps", " base.menu_management , base.menu_tests,")
         self.assertEqual(self._home_screen_info(), {
             "first_apps": ["base.menu_administration"],
             "hidden_apps": ["base.menu_management", "base.menu_tests"],
@@ -26,6 +26,6 @@ class TestSessionInfo(HttpCase):
 
     def test_without_parameters_the_lists_are_empty(self):
         params = self.env["ir.config_parameter"].sudo()
-        params.set_param("oteny_home.first_apps", False)
-        params.set_param("oteny_home.hidden_apps", False)
+        params.set_str("oteny_home.first_apps", False)
+        params.set_str("oteny_home.hidden_apps", False)
         self.assertEqual(self._home_screen_info(), {"first_apps": [], "hidden_apps": []})

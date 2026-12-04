@@ -1,4 +1,4 @@
-from odoo import api, fields, models, tools
+from odoo import api, fields, models
 from odoo.tools import SQL
 
 
@@ -61,7 +61,7 @@ class TombstoneMixin(models.AbstractModel):
         self.env.cr.execute(SQL("UPDATE %s SET to_be_deleted = false WHERE to_be_deleted IS NULL", table))
 
     @api.model
-    @tools.ormcache()
+    @api.ormcache()
     def _tombstone_links(self):
         """The links of this model, found once per registry from the field
         definitions, so a model that joins the mixin needs no list of its own.

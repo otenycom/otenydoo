@@ -19,8 +19,8 @@ class IrHttp(models.AbstractModel):
         info = super().session_info()
         params = self.env["ir.config_parameter"].sudo()
         info["oteny_home"] = {
-            "first_apps": _xmlids(params.get_param(FIRST_APPS_PARAM)),
-            "hidden_apps": _xmlids(params.get_param(HIDDEN_APPS_PARAM)),
+            "first_apps": _xmlids(params.get_str(FIRST_APPS_PARAM)),
+            "hidden_apps": _xmlids(params.get_str(HIDDEN_APPS_PARAM)),
         }
         return info
 

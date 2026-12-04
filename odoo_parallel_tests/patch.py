@@ -120,10 +120,7 @@ def _worker_run(suite, queue_dir, global_report):
         if key is None:
             break
         result = _original_run_suite(OdooSuite(by_key[key]), global_report=global_report)
-        total.failures_count += result.failures_count
-        total.errors_count += result.errors_count
-        total.testsRun += result.testsRun
-        total.skipped += result.skipped
+        total.update(result)
         for tid, stat in result.stats.items():
             test_stats[tid] = [stat.time, stat.queries]
         class_durations.update(extract_class_durations(result))
@@ -138,6 +135,8 @@ def _worker_run(suite, queue_dir, global_report):
         with open(result_file, "w") as f:
             json.dump(
                 {
+                    "failures": sorted(total.failures),
+                    "errors": sorted(total.errors),
                     "failures_count": total.failures_count,
                     "errors_count": total.errors_count,
                     "testsRun": total.testsRun,
@@ -281,15 +280,25 @@ def _parallel_run(suite, global_report):
     for wr in worker_results:
         tr = wr["test_result"]
         if tr:
-            aggregated.failures_count += tr["failures_count"]
-            aggregated.errors_count += tr["errors_count"]
+            if "failures" in tr:
+                aggregated.failures.update(tuple(item) for item in tr["failures"])
+            else:
+                for i in range(tr.get("failures_count", 0)):
+                    aggregated.failures.add((f"worker_{wr['index']}_failure_{i}", ""))
+            if "errors" in tr:
+                aggregated.errors.update(tuple(item) for item in tr["errors"])
+            else:
+                for i in range(tr.get("errors_count", 0)):
+                    aggregated.errors.add((f"worker_{wr['index']}_error_{i}", ""))
             aggregated.testsRun += tr["testsRun"]
             aggregated.skipped += tr["skipped"]
             for tid, pair in (tr.get("stats") or {}).items():
                 aggregated.stats[tid] = Stat(pair[0], pair[1])
         elif wr["returncode"] != 0:
             # Worker crashed without writing results — count as error
-            aggregated.errors_count += 1
+            aggregated.errors.add(
+                (f"worker_{wr['index']}", f"Worker {wr['index']} crashed (exit code {wr['returncode']})")
+            )
             _logger.error(
                 "Worker %d crashed (exit code %d) without writing results",
                 wr["index"],

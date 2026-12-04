@@ -171,8 +171,8 @@ class OtenyOopsLog(models.Model):
     def _gc_old_records(self):
         """Delete the records whose fault nobody met for oteny_oops.max_age_days
         days, archived records too. The daily auto-vacuum of Odoo runs it."""
-        max_age_days = int(
-            self.env["ir.config_parameter"].sudo().get_param("oteny_oops.max_age_days", DEFAULT_MAX_AGE_DAYS)
+        max_age_days = (
+            self.env["ir.config_parameter"].sudo().get_int("oteny_oops.max_age_days", DEFAULT_MAX_AGE_DAYS)
         )
         oldest = fields.Datetime.now() - timedelta(days=max_age_days)
         self.with_context(active_test=False).search([("last_date", "<", oldest)]).unlink()

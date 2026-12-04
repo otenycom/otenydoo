@@ -23,14 +23,14 @@ class TestCloudFilestoreJobs(TransactionCase):
         cls.attachment = cls.env["ir.attachment"]
         cls.channel = cls.env["discuss.channel"].create({"name": "Cloud filestore alerts"})
         cls.params = cls.env["ir.config_parameter"].sudo()
-        cls.params.set_param("oteny_cloud_filestore.alert_channel_id", str(cls.channel.id))
-        cls.params.set_param("oteny_cloud_filestore.outage_since", "")
+        cls.params.set_str("oteny_cloud_filestore.alert_channel_id", str(cls.channel.id))
+        cls.params.set_str("oteny_cloud_filestore.outage_since", "")
 
     def setUp(self):
         super().setUp()
         # The separate cursor of the alert shares the test transaction.
         self.env.flush_all()
-        self.registry_enter_test_mode(register_cleanup=True)
+        self.enterContext(self.registry_test_mode())
         # The jobs walk the whole filestore: use an empty one of this test only.
         filestore = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, filestore, ignore_errors=True)
@@ -74,7 +74,7 @@ class TestCloudFilestoreJobs(TransactionCase):
         self.assertEqual(self.attachment._cloud_filestore_upload_pending(), 1)
         self.assertEqual(self.fake.puts, [user_file.store_fname])
         self.assertTrue(self._local_exists(twin.store_fname))
-        self.assertEqual(twin.raw, b"shared bytes")
+        self.assertEqual(twin.raw.content, b"shared bytes")
         # A second run asks the bucket again, finds the object and makes no put.
         with self.assertLogs(LOGGER, "INFO") as logs:
             self.assertEqual(self.attachment._cloud_filestore_upload_pending(), 0)
@@ -85,13 +85,13 @@ class TestCloudFilestoreJobs(TransactionCase):
     def test_upload_pending_moves_local_files(self):
         first = self._save_local(b"file one")
         second = self._save_local(b"file two")
-        self.assertTrue(self.params.get_param("oteny_cloud_filestore.outage_since"))
+        self.assertTrue(self.params.get_str("oteny_cloud_filestore.outage_since"))
         self.assertEqual(self.attachment._cloud_filestore_upload_pending(), 2)
         self.assertEqual(self.fake.objects[first.store_fname], b"file one")
         self.assertEqual(self.fake.objects[second.store_fname], b"file two")
         self.assertFalse(self._local_exists(first.store_fname))
         self.assertFalse(self._local_exists(second.store_fname))
-        self.assertFalse(self.params.get_param("oteny_cloud_filestore.outage_since"))
+        self.assertFalse(self.params.get_str("oteny_cloud_filestore.outage_since"))
 
     def test_upload_job_skips_existing_object(self):
         attachment = self._save_local(b"already there")

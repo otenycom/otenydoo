@@ -10,7 +10,7 @@ change of the operator itself was not tracked (crmain, 19-Nov-2026).
 
 from unittest.mock import patch
 
-from odoo.addons.mail.models.mail_thread import MailThread
+from odoo.addons.mail.models.mail_track_mixin import MailTrackMixin
 from odoo.tests import TransactionCase, tagged
 
 
@@ -21,7 +21,7 @@ class TestChatterTrackingOff(TransactionCase):
         person = self.env["res.partner"].create({"name": "Person"})
         self.env.flush_all()
 
-        with patch.object(MailThread, "_track_prepare", autospec=True) as track_prepare:
+        with patch.object(MailTrackMixin, "_track_prepare", autospec=True) as track_prepare:
             # commercial_partner_id is a stored computed field: it is
             # recomputed at the flush, outside the write.
             person.write({"parent_id": company.id})

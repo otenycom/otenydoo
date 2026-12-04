@@ -9,7 +9,7 @@ class TestCloudFilestoreAlertChannel(TransactionCase):
         Nobody is added automatically: the admins who act on an outage join it themselves.
         """
         channel = self.env.ref("oteny_cloud_filestore.channel_alerts")
-        param = self.env["ir.config_parameter"].sudo().get_param("oteny_cloud_filestore.alert_channel_id")
+        param = self.env["ir.config_parameter"].sudo().get_str("oteny_cloud_filestore.alert_channel_id")
         self.assertEqual(param, str(channel.id))
         self.assertFalse(channel.group_ids)
         welcome = self.env.ref("oteny_cloud_filestore.channel_alerts_welcome")

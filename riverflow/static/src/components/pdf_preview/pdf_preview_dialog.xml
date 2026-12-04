@@ -2,18 +2,18 @@
 <templates xml:space="preserve">
 
     <t t-name="riverflow.PdfPreviewDialog">
-        <Dialog title="props.title" size="'lg'" withBodyPadding="false"
+        <Dialog title="this.props.title" size="'lg'" withBodyPadding="false"
                 contentClass="'o_riverflow_pdf_preview'">
-            <iframe class="o_riverflow_pdf_preview_frame" t-att-src="viewerUrl"
-                    t-att-title="props.title" t-ref="iframe"/>
+            <iframe class="o_riverflow_pdf_preview_frame" t-att-src="this.viewerUrl"
+                    t-att-title="this.props.title" t-ref="this.iframeRef"/>
             <t t-set-slot="footer">
-                <button class="btn btn-primary" t-on-click="onPrint">
-                    <i class="fa fa-print me-1"/>Print
+                <button class="btn btn-primary" t-on-click="this.onPrint">
+                    <i class="oi me-1" data-icon="print"/>Print
                 </button>
-                <button class="btn btn-secondary" t-on-click="onDownload">
-                    <i class="fa fa-download me-1"/>Download
+                <button class="btn btn-secondary" t-on-click="this.onDownload">
+                    <i class="oi me-1" data-icon="download"/>Download
                 </button>
-                <button class="btn btn-secondary" t-on-click="() => props.close()">Close</button>
+                <button class="btn btn-secondary" t-on-click="() => this.props.close()">Close</button>
             </t>
         </Dialog>
     </t>

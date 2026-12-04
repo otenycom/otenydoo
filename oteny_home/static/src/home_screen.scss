@@ -18,7 +18,7 @@
     .o_oteny_home_search {
         max-width: 26rem;
 
-        .fa-search {
+        [data-icon='search'] {
             z-index: 1;
             left: 0.9rem;
             color: $o-gray-500;

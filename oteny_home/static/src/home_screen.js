@@ -1,9 +1,10 @@
-import { Component, onMounted, useRef, useState } from "@odoo/owl";
+import { Component, onMounted, signal, useProps } from "@odoo/owl";
 import { _t } from "@web/core/l10n/translation";
 import { registry } from "@web/core/registry";
 import { useBus, useService } from "@web/core/utils/hooks";
+import { render } from "@web/owl2/utils";
 import { session } from "@web/session";
-import { standardActionServiceProps } from "@web/webclient/actions/action_service";
+import { standardActionServiceProps } from "@web/webclient/actions/action_plugin";
 import { computeAppsAndMenuItems } from "@web/webclient/menus/menu_helpers";
 
 /**
@@ -28,18 +29,19 @@ export function orderApps(apps, { first_apps = [], hidden_apps = [] } = {}) {
  */
 export class HomeScreen extends Component {
     static template = "oteny_home.HomeScreen";
-    static props = { ...standardActionServiceProps };
     static path = "home";
     static displayName = _t("Home");
+    props = useProps({ ...standardActionServiceProps });
+    search = signal("");
+    searchRef = signal.ref();
 
     setup() {
         this.menuService = useService("menu");
-        this.state = useState({ search: "" });
-        this.searchRef = useRef("search");
-        useBus(this.env.bus, "MENUS:APP-CHANGED", () => this.render());
+        this.ui = useService("ui");
+        useBus(this.env.bus, "MENUS:APP-CHANGED", () => render(this));
         onMounted(() => {
-            if (!this.env.isSmall) {
-                this.searchRef.el.focus();
+            if (!this.ui.isSmall) {
+                this.searchRef()?.focus();
             }
         });
     }
@@ -47,7 +49,7 @@ export class HomeScreen extends Component {
     get apps() {
         const { apps: allApps } = computeAppsAndMenuItems(this.menuService.getMenuAsTree("root"));
         const apps = orderApps(allApps, session.oteny_home);
-        const search = this.state.search.trim().toLowerCase();
+        const search = this.search().trim().toLowerCase();
         if (!search) {
             return apps;
         }

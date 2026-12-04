@@ -34,14 +34,14 @@ class TestBotCronsArmedOnBind(TransactionCase):
         self.crons.active = False
 
         # Not neutralized (production): a bind leaves every cron as it is.
-        self.params.set_param("database.is_neutralized", False)
+        self.params.set_bool("database.is_neutralized", False)
         res = self._bind("hh09001")
         self.assertTrue(res["ok"])
         self.assertEqual(res["bot_crons_armed"], [])
         self.assertEqual(self.crons.mapped("active"), [False, False])
 
         # Neutralized copy: the bind arms both and says so.
-        self.params.set_param("database.is_neutralized", "1")
+        self.params.set_bool("database.is_neutralized", True)
         res = self._bind("hh09002")
         self.assertTrue(res["ok"])
         self.assertEqual(res["bot_crons_armed"], list(BOT_CRON_XMLIDS))

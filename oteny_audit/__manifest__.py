@@ -1,6 +1,6 @@
 {
     "name": "oteny_audit",
-    "version": "19.0.1.782",
+    "version": "20.0.1.782",
     "depends": ["base", "mail"],
     "author": "Oteny.com",
     "category": "Extra Tools",
@@ -8,10 +8,10 @@
     Audit Module by Oteny.com for Odoo
     """,
     "data": [
-        "security/ir.model.access.csv",
         "views/res_config_settings_views.xml",
         "views/oteny_audit_log_views.xml",
         "data/ir_cron_data.xml",
+        'security/ir.access.csv',
     ],
     "assets": {
         "web.assets_backend": [

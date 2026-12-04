@@ -97,7 +97,7 @@ test("the default Forms shortcut is active at open and hides the rows it does no
 
     expect(queryAllTexts(".o_x2many_shortcuts button")).toEqual(["Todo", "Done"]);
     expect(".o_x2many_shortcuts button.btn-primary").toHaveText("Todo");
-    expect(".o_x2many_shortcuts button .fa-check").toHaveCount(1);
+    expect(".o_x2many_shortcuts button [data-icon='check']").toHaveCount(1);
     expect(visibleRowNames()).toEqual(["Open A", "Open C"]);
     expect(".o_data_row.o_x2many_shortcut_hidden").toHaveCount(1);
     // Domain.and writes the combined domain in prefix notation.
@@ -155,4 +155,25 @@ test("a model without Forms shortcuts gets no row", async () => {
     await mountView({ type: "form", resModel: "parent", resId: 1, arch: ARCH });
     expect(".o_x2many_shortcuts").toHaveCount(0);
     expect(".o_data_row").toHaveCount(3);
+});
+
+test("a kanban x2many field mounts cleanly without a missing ref", async () => {
+    clearFormShortcutsCache();
+    await mountView({
+        type: "form",
+        resModel: "parent",
+        resId: 1,
+        arch: `
+            <form>
+                <field name="line_ids" mode="kanban">
+                    <kanban>
+                        <templates>
+                            <t t-name="card"><field name="name"/></t>
+                        </templates>
+                    </kanban>
+                </field>
+            </form>`,
+    });
+    expect("article.o_kanban_record").toHaveCount(3);
+    expect(".o_x2many_shortcuts").toHaveCount(0);
 });

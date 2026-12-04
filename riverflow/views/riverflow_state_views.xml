@@ -52,7 +52,7 @@
                         <page string="From-Transitions" name="from_transitions">
                             <div>
                                 <button name="workflow_add_from_transition" type="object" class="oe_link"
-                                    icon="fa-plus">
+                                    icon="add">
                                     Add Transition</button>
                             </div>
                             <field name="from_transition_ids" default_order="sequence,name,id" widget="riverflow_one2many">

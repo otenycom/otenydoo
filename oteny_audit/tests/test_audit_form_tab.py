@@ -5,7 +5,7 @@ from odoo.tests import TransactionCase, tagged
 @tagged("oteny_audit", "post_install", "-at_install")
 class TestAuditFormTab(TransactionCase):
     def _arch(self, model_name):
-        self.env.registry.clear_cache("templates")
+        self.env.transaction.invalidate_ormcache("templates")
         return self.env[model_name].get_view(view_type="form")["arch"]
 
     def test_an_audited_form_with_tabs_gets_the_audit_tab_last(self):

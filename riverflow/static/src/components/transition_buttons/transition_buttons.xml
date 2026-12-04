@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <templates>
     <t t-name="riverflow.TransitionButtons.IconAndCaption">
-        <t t-if="this.iconClass()">
-            <span t-att-class="this.iconClass()"></span>
+        <t t-if="this.workflowIcon()">
+            <span class="oi" t-att-data-icon="this.workflowIcon()"></span>
             <span>&#160;</span>
         </t>
-        <span t-att-class="this.stateClass()" t-esc="this.text()" />
+        <span t-att-class="this.stateClass()" t-out="this.text()" />
     </t>
     <t t-name="riverflow.TransitionButtons">
         <t t-if="this.useFullListLayout()">
@@ -20,7 +20,7 @@
                                     <input
                                         type="text"
                                         class="form-control transition-search-input"
-                                        t-att-value="state.searchQuery"
+                                        t-att-value="this.state.searchQuery"
                                         t-on-input="(ev) => this.onSearchInput(ev.target.value)"
                                         placeholder="Search..."
                                     />
@@ -38,10 +38,12 @@
                                                     t-on-click="() => this.toggleCheckbox(button.index)" />
                                             </t>
                                             <label t-att-for="button.index">
-                                                <span t-att-class="this.buttonIconClass(button)" />
-                                                <span t-esc="button.caption" t-att-title="button.caption" />
+                                                <span t-att-class="this.buttonIcon(button) ? 'icon_span oi' : 'icon_span'"
+                                                    t-att-data-icon="this.buttonIcon(button) or false" />
+                                                <span t-out="button.caption" t-att-title="button.caption" />
                                                 <t t-if="button.indent_level === 0 and this.hasChildren(button)">
-                                                    <i t-attf-class="fa fa-chevron-#{this.isTemplateExpanded(button.index) ? 'down' : 'right'}"
+                                                    <i class="oi"
+                                                        t-att-data-icon="this.isTemplateExpanded(button.index) ? 'keyboard_arrow_down' : 'keyboard_arrow_right'"
                                                         t-on-click.stop="() => this.toggleTemplateExpansion(button.index)" />
                                                 </t>
                                             </label>
@@ -56,8 +58,8 @@
                                     <div class="col-9">
                                         <DateTimeInput
                                             type="'date'"
-                                            value="state.projectDeadline"
-                                            onChange.bind="onDeadlineChanged"
+                                            value="this.state.projectDeadline"
+                                            onChange.bind="this.onDeadlineChanged"
                                             placeholder="'Select deadline date'"
                                         />
                                     </div>
@@ -81,8 +83,9 @@
                                             class="btn btn-link transition_button"
                                             t-on-click.stop="() => this.executeTransition(button)"
                                             type="object">
-                                            <span t-att-class="this.buttonIconClass(button)" />
-                                            <span t-esc="button.caption" t-att-title="button.caption" />
+                                            <span t-att-class="this.buttonIcon(button) ? 'icon_span oi' : 'icon_span'"
+                                                t-att-data-icon="this.buttonIcon(button) or false" />
+                                            <span t-out="button.caption" t-att-title="button.caption" />
                                         </button>
                                     </div>
                                 </t>
@@ -94,16 +97,16 @@
         </t>
         <t t-elif="this.useFormHeaderLayout()">
             <t t-if="this.fieldValueState.working_note">
-                <div class="text-muted me-2" t-esc="this.fieldValueState.working_note"/>
+                <div class="text-muted me-2" t-out="this.fieldValueState.working_note"/>
             </t>
-            <div t-ref="headerButtons" class="button-separator-group riverflow_header_buttons">
+            <div t-ref="this.headerButtonsRef" class="button-separator-group riverflow_header_buttons">
                 <t t-foreach="this.buttonDefs()" t-as="button" t-key="button.index">
                     <button
                         t-att-name="button.action"
                         t-attf-class="btn #{button.primary ? 'btn-primary' : 'btn-secondary'}"
                         t-on-click.stop="() => this.executeTransition(button)"
                         type="object">
-                        <span t-esc="button.caption" t-att-title="button.caption" />
+                        <span t-out="button.caption" t-att-title="button.caption" />
                     </button>
                     <t t-if="button.index &lt; this.buttonDefs().length - 1">
                         <span class="mx-1"></span>
@@ -111,36 +114,29 @@
                 </t>
             </div>
             <!-- Shown instead of the buttons when they do not fit (adjustHeaderButtons) -->
-            <span t-ref="headerDropdown" class="d-none">
+            <span t-ref="this.headerDropdownRef" class="d-none">
                 <Dropdown t-if="this.buttonDefs().length">
                     <button class="btn btn-secondary" data-tooltip="Transitions" aria-label="Transitions menu">
-                        <i class="fa fa-fw fa-play"/>
+                        <i class="oi oi-fw" data-icon="play_arrow"/>
                     </button>
                     <t t-set-slot="content">
                         <DropdownItem
                             t-foreach="this.buttonDefs()" t-as="button" t-key="button.index"
                             class="button.primary ? 'fw-bold' : ''"
                             onSelected="() => this.executeTransition(button)">
-                            <t t-esc="button.caption"/>
+                            <t t-out="button.caption"/>
                         </DropdownItem>
                     </t>
                 </Dropdown>
             </span>
-            <!-- <div class="d-flex align-items-center">
-                <t t-if="this.iconClass()">
-                    <span t-att-class="this.iconClass()"></span>
-                    <span>&#160;</span>
-                </t>
-                <span t-att-class="this.stateClass()" t-esc="this.fieldValueState.workflow_name" />
-            </div> -->
         </t>
         <t t-else="">
             <t t-if="this.buttonDefs().length > this.maxButtons()">
-                <span t-on-click.stop="onSpanClick">
+                <span t-on-click.stop="this.onSpanClick">
                     <t t-call="riverflow.TransitionButtons.IconAndCaption" />
                 </span>
                 <div class="transition-selection-group">
-                    <input t-ref="inputElement" class="o_input riverflow_input_dropdown__input"
+                    <input t-ref="this.inputRef" class="o_input riverflow_input_dropdown__input"
                         t-on-click.stop="() => {}"
                         t-on-change="(ev) => this.onTransitionChange(ev)"
                         t-att-list="this.datalistId()"
@@ -163,7 +159,7 @@
                             class="btn btn-link transition_button"
                             t-on-click.stop="() => this.executeTransition(button)"
                             type="object">
-                            <span t-esc="button.caption" t-att-title="button.caption" />
+                            <span t-out="button.caption" t-att-title="button.caption" />
                         </button>
                         <t t-if="button.index &lt; this.buttonDefs().length - 1">
                             <span class="button-separator">&#160;|</span>

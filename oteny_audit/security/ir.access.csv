@@ -1,0 +1,9 @@
+id,name,model_id,group_id/id,operation,domain
+access_oteny_audit_log,access_oteny_audit_log,oteny.audit.log,base.group_user,r,
+access_oteny_audit_log_ref_user,oteny.audit.log.ref user,oteny.audit.log.ref,base.group_user,r,
+access_oteny_audit_log_aggregated_user,oteny.audit.log.aggregated user,oteny.audit.log.aggregated,base.group_user,r,
+access_oteny_audit_test_parent,access_oteny_audit_test_parent,oteny.audit.test.parent,base.group_user,crud,
+access_oteny_audit_test_child,access_oteny_audit_test_child,oteny.audit.test.child,base.group_user,crud,
+access_oteny_audit_test_html,access_oteny_audit_test_html,oteny.audit.test.html,base.group_user,crud,
+access_oteny_audit_test_secret,access_oteny_audit_test_secret,oteny.audit.test.secret,base.group_user,crud,
+access_oteny_audit_test_coverage,access_oteny_audit_test_coverage,oteny.audit.test.coverage,base.group_user,crud,

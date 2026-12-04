@@ -777,7 +777,8 @@ class OtenyBot(models.Model):
             [("user_id", "=", self.bot_user_id.id), ("name", "=", key_name)])._remove()
         # with_user() clears superuser mode, so sudo() goes LAST: only a superuser environment
         # may create a key without an expiration date (_check_expiration_date).
-        key = Key.with_user(self.bot_user_id).sudo()._generate(None, key_name, None)
+        # Odoo 20 checks exact scope equality (`scope = 'rpc'`), so pass "rpc".
+        key = Key.with_user(self.bot_user_id).sudo()._generate("rpc", key_name, None)
         return {
             "ok": True,
             "key": key,

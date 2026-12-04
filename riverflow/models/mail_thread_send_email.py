@@ -24,17 +24,22 @@ class MailThread(models.AbstractModel):
         """Which e-mail button the chatter of this record shows; see the EMAIL_MODE_* values."""
         return False
 
-    def _thread_to_store(self, store, fields, *, request_list=None):
-        super()._thread_to_store(store, fields, request_list=request_list)
+    def _store_thread_fields(self, res, *, request_list, **kwargs):
+        super()._store_thread_fields(res, request_list=request_list, **kwargs)
         if request_list and "riverflowEmailMode" in request_list:
+            data_by_thread = {}
             for thread in self:
                 mode = thread._riverflow_chatter_email_mode()
-                values = {"riverflowEmailMode": mode, "riverflowIncomingEmailIds": [], "riverflowSentEmailIds": []}
+                incoming_ids = []
+                sent_ids = []
                 if mode == EMAIL_MODE_SEND_EMAIL and thread.id:
                     incoming = thread._riverflow_incoming_emails()
-                    values["riverflowIncomingEmailIds"] = incoming.ids
-                    values["riverflowSentEmailIds"] = thread._riverflow_sent_emails(incoming=incoming).ids
-                store.add(thread, values, as_thread=True)
+                    incoming_ids = incoming.ids
+                    sent_ids = thread._riverflow_sent_emails(incoming=incoming).ids
+                data_by_thread[thread] = (mode, incoming_ids, sent_ids)
+            res.attr("riverflowEmailMode", lambda t: data_by_thread[t][0])
+            res.attr("riverflowIncomingEmailIds", lambda t: data_by_thread[t][1])
+            res.attr("riverflowSentEmailIds", lambda t: data_by_thread[t][2])
 
     # ------------------------------------------------------------
     # Send Email

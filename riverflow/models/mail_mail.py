@@ -41,7 +41,7 @@ class MailMailExtended(models.Model):
         """
         # Retrieve the list of allowed domains from system parameters
         allowed_domains_str = (
-            self.env["ir.config_parameter"].sudo().get_param("riverflow.restrict_email_recipients_to", "")
+            self.env["ir.config_parameter"].sudo().get_str("riverflow.restrict_email_recipients_to", "")
         )
 
         # If no domains are specified in the configuration, no restrictions apply.

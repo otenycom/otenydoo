@@ -28,7 +28,8 @@ const arch = `
 
 test("the audit tab reads the log when opened, groups it per transaction, and opens the full list", async () => {
     // oteny_shortcut's Form Wide Toggle asks this on every form open.
-    onRpc("ir.config_parameter", "get_param", () => "False");
+    onRpc("ir.config_parameter", "get_str", () => "False");
+    onRpc("ir.config_parameter", "get_bool", () => false);
     onRpc("oteny.audit.log.aggregated", "web_search_read", ({ kwargs }) => {
         expect.step(JSON.stringify(kwargs.domain));
         expect(kwargs.context.oteny_audit_caption_without_user).toBe(true);
@@ -54,7 +55,7 @@ test("the audit tab reads the log when opened, groups it per transaction, and op
     await mountView({ type: "form", resModel: "audit.tab.ship", resId: 7, arch });
     expect.verifySteps([]);
 
-    await click(".o_notebook_headers a:contains(Audit)");
+    await click(".o_notebook_headers .nav-link:contains(Audit)");
     await animationFrame();
     const domain = JSON.stringify([["model_name", "=", "audit.tab.ship"], ["record_id", "in", [7]]]);
     expect.verifySteps([domain]);

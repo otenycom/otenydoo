@@ -21,7 +21,7 @@ class TestCloudFilestoreGc(TransactionCase):
         super().setUpClass()
         cls.attachment = cls.env["ir.attachment"]
         cls.params = cls.env["ir.config_parameter"].sudo()
-        cls.params.set_param("oteny_cloud_filestore.hold_days", "365")
+        cls.params.set_str("oteny_cloud_filestore.hold_days", "365")
 
     def setUp(self):
         super().setUp()
@@ -51,7 +51,7 @@ class TestCloudFilestoreGc(TransactionCase):
     def _gc(self):
         # The gc query is raw SQL, as in production where the gc runs in its own transaction.
         self.env.flush_all()
-        self.attachment._gc_file_store_unsafe()
+        self.attachment._gc_file_store_unsafe(grace_period=0)
 
     def _unlink_aged(self, attachment, days):
         fname = attachment.store_fname
@@ -172,7 +172,8 @@ class TestCloudFilestoreGc(TransactionCase):
         real_execute = self.env.cr.execute
 
         def record_execute(query, *args, **kwargs):
-            if "LOCK ir_attachment" in query:
+            query_str = query.code if hasattr(query, "code") else str(query)
+            if "LOCK ir_attachment" in query_str:
                 events.append("lock")
             return real_execute(query, *args, **kwargs)
 
@@ -302,7 +303,7 @@ class TestCloudFilestoreGc(TransactionCase):
         old_name = self._unlink_aged(old, 400)
         self._gc()
         for bad in ("abc", "0", "-5", "1.5"):
-            self.params.set_param("oteny_cloud_filestore.hold_days", bad)
+            self.params.set_str("oteny_cloud_filestore.hold_days", bad)
             with self.assertLogs("odoo.addons.oteny_cloud_filestore.models.ir_attachment", "WARNING"):
                 self._delete_job()
             self.assertNotIn(young_name, self.fake.deletes)
@@ -315,7 +316,7 @@ class TestCloudFilestoreGc(TransactionCase):
         kept_name = self._unlink_aged(within_floor, 100)
         deleted_name = self._unlink_aged(past_floor, 130)
         self._gc()
-        self.params.set_param("oteny_cloud_filestore.hold_days", "30")
+        self.params.set_str("oteny_cloud_filestore.hold_days", "30")
         with self.assertLogs("odoo.addons.oteny_cloud_filestore.models.ir_attachment", "WARNING") as logs:
             self.assertEqual(self.attachment._cloud_filestore_hold_days(), 120)
             self._delete_job()

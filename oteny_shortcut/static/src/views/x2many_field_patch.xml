@@ -3,25 +3,25 @@
 
     <t t-name="oteny_shortcut.X2ManyField" t-inherit="web.X2ManyField" t-inherit-mode="extension">
         <!-- A handle on the field's root, to find the toolbar above it after mount. -->
-        <xpath expr="//div[@t-att-class='className']" position="attributes">
-            <attribute name="t-ref">x2manyShortcutRoot</attribute>
+        <xpath expr="//div[@t-att-class='this.className']" position="attributes">
+            <attribute name="t-ref">this._shortcutRootRef</attribute>
         </xpath>
         <xpath expr="//ListRenderer" position="before">
-            <t t-if="hasX2ManyShortcuts">
+            <t t-if="this.hasX2ManyShortcuts">
                 <!-- Into the toolbar above the list when there is one, else on its own line. -->
-                <t t-if="shortcutState.toolbarSelector">
-                    <t t-portal="shortcutState.toolbarSelector">
+                <t t-if="this.shortcutState.toolbarSelector">
+                    <t t-custom-portal="this.shortcutState.toolbarSelector">
                         <X2ManyShortcutsRow
-                            shortcuts="x2manyShortcuts"
-                            activeId="shortcutState.activeId"
-                            onClick.bind="onX2ManyShortcutClick"
+                            shortcuts="this.x2manyShortcuts"
+                            activeId="this.shortcutState.activeId"
+                            onClick.bind="this.onX2ManyShortcutClick"
                             inToolbar="true"/>
                     </t>
                 </t>
                 <X2ManyShortcutsRow t-else=""
-                    shortcuts="x2manyShortcuts"
-                    activeId="shortcutState.activeId"
-                    onClick.bind="onX2ManyShortcutClick"/>
+                    shortcuts="this.x2manyShortcuts"
+                    activeId="this.shortcutState.activeId"
+                    onClick.bind="this.onX2ManyShortcutClick"/>
             </t>
         </xpath>
     </t>

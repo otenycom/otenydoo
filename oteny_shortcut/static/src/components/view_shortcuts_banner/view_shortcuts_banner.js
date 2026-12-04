@@ -2,7 +2,9 @@
 
 import { Component, onWillStart } from "@odoo/owl";
 import { useBus, useService } from "@web/core/utils/hooks";
+import { render } from "@web/owl2/utils";
 import { session } from "@web/session";
+import { resolveShortcutIcon } from "@oteny_shortcut/fields/fa_icon/fa_icons";
 
 /**
  * The shortcut banner: the saved Favorites promoted to buttons, shown above
@@ -31,7 +33,6 @@ import { session } from "@web/session";
  */
 export class ViewShortcutsBanner extends Component {
     static template = "oteny_shortcut.ViewShortcutsBanner";
-    static props = {};
 
     setup() {
         this.actionService = useService("action");
@@ -48,7 +49,7 @@ export class ViewShortcutsBanner extends Component {
             // toggles filters via the search bar, favorites dropdown, etc.).
             useBus(this.env.searchModel, "update", () => {
                 this._applyActiveShortcutLayout();
-                this.render();
+                render(this);
             });
         }
     }
@@ -127,8 +128,12 @@ export class ViewShortcutsBanner extends Component {
         }
     }
 
+    shortcutIcon(shortcut) {
+        return resolveShortcutIcon(shortcut.shortcutIcon);
+    }
+
     /**
-     * Icon class for the shortcut's target view type, read from the same
+     * Icon name for the shortcut's target view type, read from the same
      * server-provided per-view-type icon map Odoo's own view switcher uses
      * (session.view_info, populated from ir.ui.view._get_view_info). Returns
      * "" when the shortcut targets no view type or the type is unknown, so
@@ -136,7 +141,7 @@ export class ViewShortcutsBanner extends Component {
      */
     viewTypeIcon(shortcut) {
         const viewType = shortcut.shortcutViewType;
-        return (viewType && session.view_info?.[viewType]?.icon) || "";
+        return resolveShortcutIcon(viewType && session.view_info?.[viewType]?.icon);
     }
 
     /**

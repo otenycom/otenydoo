@@ -7,7 +7,7 @@ import {
     start,
     startServer,
 } from "@mail/../tests/mail_test_helpers";
-import { asyncStep, getService, onRpc, waitForSteps } from "@web/../tests/web_test_helpers";
+import { getService, onRpc } from "@web/../tests/web_test_helpers";
 
 /**
  * Mark as Reviewed in the chatter top bar (radar plan
@@ -24,7 +24,7 @@ test("the chatter top bar shows the review count and Mark as Reviewed", async ()
     const pyEnv = await startServer();
     const partnerId = pyEnv["res.partner"].create({ name: "Gacotano" });
     onRpc("res.partner", "action_mark_external_messages_reviewed", ({ args }) => {
-        asyncStep(`mark ${args[0]}`);
+        expect.step(`mark ${args[0]}`);
         return true;
     });
     await start();
@@ -33,15 +33,15 @@ test("the chatter top bar shows the review count and Mark as Reviewed", async ()
     await contains(".o-riverflow-ChatterReview", { count: 0 });
 
     const store = getService("mail.store");
-    store.Thread.insert({ model: "res.partner", id: partnerId, unreviewedMessageCount: 2 });
+    store["mail.thread"].insert({ model: "res.partner", id: partnerId, unreviewedMessageCount: 2 });
     await contains(".o-riverflow-ChatterReview-count", { text: "2 to review" });
     // Between Activity / Log note on the left and the spacer before the icons.
-    expect(".o-mail-Chatter-logNote ~ .o-riverflow-ChatterReview + .o-mail-Chatter-topbarGrow").toHaveCount(1);
+    expect(".o-mail-Chatter-topbar > :has(.o-mail-Chatter-logNote) + .o-riverflow-ChatterReview + .o-mail-Chatter-topbarGrow").toHaveCount(1);
 
     await click(".o-riverflow-ChatterReview-button");
-    await waitForSteps([`mark ${partnerId}`]);
+    await expect.waitForSteps([`mark ${partnerId}`]);
     await contains(".o-riverflow-ChatterReview", { count: 0 });
 
-    store.Thread.insert({ model: "res.partner", id: partnerId, unreviewedMessageCount: 1 });
+    store["mail.thread"].insert({ model: "res.partner", id: partnerId, unreviewedMessageCount: 1 });
     await contains(".o-riverflow-ChatterReview-count", { text: "1 to review" });
 });

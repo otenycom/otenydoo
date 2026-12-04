@@ -1,6 +1,7 @@
-import { onPatched, useState, useSubEnv } from "@odoo/owl";
+import { onPatched, proxy } from "@odoo/owl";
 import { registry } from "@web/core/registry";
 import { closestScrollableY } from "@web/core/utils/scrolling";
+import { useSubEnv } from "@web/owl2/utils";
 import { usePager } from "@web/search/pager_hook";
 import { FormController } from "@web/views/form/form_controller";
 import { formView } from "@web/views/form/form_view";
@@ -23,7 +24,7 @@ export class ArticleFormController extends FormController {
         super.setup();
         // A save can change a title or the parent: the tree then reloads.
         // `open` shows the drawer on a phone.
-        this.sidebar = useState({ version: 0, open: false });
+        this.sidebar = proxy({ version: 0, open: false });
         // The tree replaces the record pager ("1 / 1" with arrows).
         usePager(() => null);
         // The page has its own reading width and no chatter, so the wide or
@@ -38,7 +39,7 @@ export class ArticleFormController extends FormController {
         onPatched(() => {
             if (this.articleToTop === this.model.root.resId) {
                 this.articleToTop = null;
-                const page = closestScrollableY(this.rootRef.el.querySelector(".o_form_sheet"));
+                const page = closestScrollableY(this.rootRef()?.querySelector(".o_form_sheet"));
                 if (page) {
                     page.scrollTop = 0;
                 }

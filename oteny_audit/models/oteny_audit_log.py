@@ -497,12 +497,12 @@ action = {
 
     def _get_cleanup_config(self):
         """Get cleanup configuration from system parameters."""
-        get_param = self.env["ir.config_parameter"].sudo().get_param
+        params = self.env["ir.config_parameter"].sudo()
         return {
-            "enabled": get_param("oteny_audit.cleanup_enabled", "True").lower() == "true",
-            "retention_days": int(get_param("oteny_audit.retention_days", "180")),
-            "batch_size": int(get_param("oteny_audit.batch_size", "5000")),
-            "pause_seconds": int(get_param("oteny_audit.cleanup_pause_seconds", "1")),
+            "enabled": params.get_str("oteny_audit.cleanup_enabled", "True").lower() == "true",
+            "retention_days": int(params.get_str("oteny_audit.retention_days", "180")),
+            "batch_size": int(params.get_str("oteny_audit.batch_size", "5000")),
+            "pause_seconds": int(params.get_str("oteny_audit.cleanup_pause_seconds", "1")),
         }
 
     def cleanup_old_audit_logs(self):
@@ -644,7 +644,7 @@ action = {
         progress reports work left."""
         Cron = self.env["ir.cron"]
         params = self._purge_params()
-        phase = params.get_param(self._PURGE_PHASE_PARAM) or "deletes"
+        phase = params.get_str(self._PURGE_PHASE_PARAM) or "deletes"
         if phase == "done":
             # Run again after the end (by hand, or a cron that was not switched off): nothing
             # to do, and no second VACUUM FULL.
@@ -663,9 +663,9 @@ action = {
                 Cron._commit_progress(1, remaining=0)
                 return
             if self._purge_vacuum():
-                params.set_param(self._PURGE_PHASE_PARAM, "done")
-                params.set_param(self._PURGE_NEXT_ID_PARAM, False)
-                params.set_param(self._PURGE_VACUUM_AFTER_XID_PARAM, False)
+                params.set_str(self._PURGE_PHASE_PARAM, "done")
+                params.set_str(self._PURGE_NEXT_ID_PARAM, False)
+                params.set_str(self._PURGE_VACUUM_AFTER_XID_PARAM, False)
                 self._purge_switch_off()
                 Cron._commit_progress(1, remaining=0, deactivate=True)
             else:
@@ -674,8 +674,8 @@ action = {
         done, phase_done = self._purge_step(phase)
         if phase_done:
             phase = {"deletes": "fold", "fold": "refs", "refs": "inserts", "inserts": "vacuum"}[phase]
-            params.set_param(self._PURGE_PHASE_PARAM, phase)
-            params.set_param(self._PURGE_NEXT_ID_PARAM, False)
+            params.set_str(self._PURGE_PHASE_PARAM, phase)
+            params.set_str(self._PURGE_NEXT_ID_PARAM, False)
         if phase == "vacuum":
             # VACUUM FULL runs as the first call of a NEW job, a minute later. Odoo keeps the
             # job's own cursor (the one that locked the cron row) open for the whole job, so
@@ -685,7 +685,7 @@ action = {
             # The transaction number of this point lets the VACUUM step wait until no other
             # connection has a snapshot from before it (_purge_vacuum_blocked).
             self.env.cr.execute("SELECT txid_current()")
-            params.set_param(self._PURGE_VACUUM_AFTER_XID_PARAM, self.env.cr.fetchone()[0])
+            params.set_str(self._PURGE_VACUUM_AFTER_XID_PARAM, self.env.cr.fetchone()[0])
             self._purge_trigger_again()
             Cron._commit_progress(max(done, 1), remaining=0)
             return
@@ -708,7 +708,7 @@ action = {
     def _purge_snapshot_holders(self):
         """The process ids of the other connections of this database whose snapshot is older
         than the last batch of the purge (empty when no batch point is stored)."""
-        after_xid = self._purge_params().get_param(self._PURGE_VACUUM_AFTER_XID_PARAM)
+        after_xid = self._purge_params().get_str(self._PURGE_VACUUM_AFTER_XID_PARAM)
         if not after_xid:
             return []
         # Within one transaction PostgreSQL returns the first reading of pg_stat_activity
@@ -737,10 +737,10 @@ action = {
     def _purge_all_now(self):
         """Run every phase but VACUUM in this transaction, without a commit (tests, a shell)."""
         for phase in ("deletes", "fold", "refs", "inserts"):
-            self._purge_params().set_param(self._PURGE_NEXT_ID_PARAM, False)
+            self._purge_params().set_str(self._PURGE_NEXT_ID_PARAM, False)
             while not self._purge_step(phase)[1]:
                 pass
-        self._purge_params().set_param(self._PURGE_NEXT_ID_PARAM, False)
+        self._purge_params().set_str(self._PURGE_NEXT_ID_PARAM, False)
 
     def _purge_step(self, phase):
         """One batch of `phase`. Returns (rows handled, True when the phase is done)."""
@@ -811,7 +811,7 @@ action = {
         params = self._purge_params()
         cr.execute("SELECT min(id), max(id) FROM oteny_audit_log")
         min_id, max_id = cr.fetchone()
-        start = max(int(params.get_param(self._PURGE_NEXT_ID_PARAM) or 0), min_id or 0)
+        start = max(int(params.get_str(self._PURGE_NEXT_ID_PARAM) or 0), min_id or 0)
         max_id = max_id or 0
         end = start + self._PURGE_BATCH * 5
         cr.execute(SQL(
@@ -890,7 +890,7 @@ action = {
                 [m[0] for m in moves], [m[1] for m in moves],
             ))
             self._purge_delete_rows([m[1] for m in moves])
-        params.set_param(self._PURGE_NEXT_ID_PARAM, end)
+        params.set_str(self._PURGE_NEXT_ID_PARAM, end)
         _logger.info("Audit purge: ids %d-%d, %d snapshots rewritten, %d updates folded",
                      start, end, handled, len(moves))
         return max(handled + len(moves), 1), end > max_id
@@ -926,7 +926,7 @@ action = {
         params = self._purge_params()
         cr.execute("SELECT min(id), max(id) FROM oteny_audit_log")
         min_id, max_id = cr.fetchone()
-        start = max(int(params.get_param(self._PURGE_NEXT_ID_PARAM) or 0), min_id or 0)
+        start = max(int(params.get_str(self._PURGE_NEXT_ID_PARAM) or 0), min_id or 0)
         end = start + self._PURGE_BATCH * 5
         cr.execute(SQL(
             """SELECT DISTINCT model_name FROM oteny_audit_log
@@ -954,7 +954,7 @@ action = {
                 start, end, model_name, SQL.identifier(model._table),
             ))
             handled += cr.rowcount
-        params.set_param(self._PURGE_NEXT_ID_PARAM, end)
+        params.set_str(self._PURGE_NEXT_ID_PARAM, end)
         _logger.info("Audit purge: ids %d-%d, %d insert snapshots now hold the id only", start, end, handled)
         return max(handled, 1), end > (max_id or 0)
 

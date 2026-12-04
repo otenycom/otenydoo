@@ -5,6 +5,7 @@ import { FileInput } from "@web/core/file_input/file_input";
 import { useService } from "@web/core/utils/hooks";
 import { patch } from "@web/core/utils/patch";
 import { Many2ManyBinaryField } from "@web/views/fields/many2many_binary/many2many_binary_field";
+import { Many2XBinary } from "@web/views/fields/many2x_binary/many2x_binary";
 import { status } from "@odoo/owl";
 
 // Why this exists:
@@ -50,7 +51,7 @@ export class BlockingUploadFileInput extends FileInput {
             }
             const parsedFileData = await this.uploadFiles(this.props.route, httpParams);
             if (parsedFileData) {
-                const input = this.fileInputRef.el;
+                const input = this.fileInputRef();
                 await this.props.onUpload(parsedFileData, input ? input.files : []);
                 // The input would not fire change again for the same file name,
                 // so clear it after the upload is handled (when it still exists).
@@ -65,8 +66,8 @@ export class BlockingUploadFileInput extends FileInput {
     }
 }
 
-Many2ManyBinaryField.components = {
-    ...Many2ManyBinaryField.components,
+Many2XBinary.components = {
+    ...Many2XBinary.components,
     FileInput: BlockingUploadFileInput,
 };
 

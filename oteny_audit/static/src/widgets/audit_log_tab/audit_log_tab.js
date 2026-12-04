@@ -5,7 +5,7 @@ import { useService } from "@web/core/utils/hooks";
 import { useRecordObserver } from "@web/model/relational_model/utils";
 import { standardWidgetProps } from "@web/views/widgets/standard_widget_props";
 
-import { Component, markup, useState } from "@odoo/owl";
+import { Component, markup, proxy, useProps } from "@odoo/owl";
 
 /**
  * The Audit tab of a form: the newest rows of the record's audit log, grouped per database
@@ -22,14 +22,14 @@ import { Component, markup, useState } from "@odoo/owl";
  */
 export class AuditLogTab extends Component {
     static template = "oteny_audit.AuditLogTab";
-    static props = { ...standardWidgetProps };
     static LIMIT = 160;
     static DATETIME_FORMAT = "dd-LLL-yy HH:mm:ss";
+    props = useProps({ ...standardWidgetProps });
 
     setup() {
         this.orm = useService("orm");
         this.action = useService("action");
-        this.state = useState({ transactions: [], rowCount: 0, count: 0, loaded: false });
+        this.state = proxy({ transactions: [], rowCount: 0, count: 0, loaded: false });
         this.loadedKey = null;
         useRecordObserver(async (record) => {
             // Read here, so the observer runs again when one of them changes. It also runs

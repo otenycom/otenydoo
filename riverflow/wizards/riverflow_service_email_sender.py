@@ -200,7 +200,7 @@ class RiverflowServiceEmailSenderWizard(models.TransientModel):
         pattern = (
             self.env["ir.config_parameter"]
             .sudo()
-            .get_param(
+            .get_str(
                 "riverflow.email_attachment_warning_regex",
                 r"attach|enclos|herewith|bijlage|bijge|ingesloten|meegezonden|anhang|anbei|beigefüg|beilieg|anliegend",
             )
@@ -306,10 +306,15 @@ class RiverflowServiceEmailSenderWizard(models.TransientModel):
 
         partner_ids_map = self.mail_template_id._generate_template_recipients(
             res_ids=[service_id],
-            render_fields=["partner_to", "email_cc", "email_to"],
+            render_fields=["partner_to", "partner_cc", "email_cc", "email_to"],
             find_or_create_partners=True,
         )
-        partner_ids = partner_ids_map.get(service_id, {}).get("partner_ids", [])
+        rendered = partner_ids_map.get(service_id, {})
+        partner_ids = list(
+            dict.fromkeys(
+                rendered.get("partner_ids", []) + rendered.get("partner_cc_ids", [])
+            )
+        )
         return self.env["res.partner"].browse(partner_ids)
 
     @api.onchange("mail_template_id")
@@ -375,7 +380,7 @@ class RiverflowServiceEmailSenderWizard(models.TransientModel):
         # workflows where the service represents a multi-step process and the email
         # is just one step (e.g. Work Permit: "Arrange Work Permit at AB" should
         # not be renamed to the German AB request email subject).
-        if not self.env.context.get("keep_service_name"):
+        if subject and not self.env.context.get("keep_service_name"):
             vals["name"] = subject
 
         if self.responsible_team_id:

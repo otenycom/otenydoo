@@ -3,9 +3,9 @@
 
     <t t-name="oteny_shortcut.FormWideToggle">
         <button type="button" class="o_form_wide_toggle"
-                t-on-click="toggle"
-                t-att-title="formWideState.isWide ? titleNarrow : titleWide">
-            <i t-attf-class="fa {{ formWideState.isWide ? 'fa-compress' : 'fa-expand' }}"/>
+                t-on-click="this.toggle"
+                t-att-title="this.formWideState.isWide ? this.titleNarrow : this.titleWide">
+            <i class="oi" t-att-data-icon="this.formWideState.isWide ? 'close_fullscreen' : 'expand_content'"/>
         </button>
     </t>
 

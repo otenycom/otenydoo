@@ -1,0 +1,10 @@
+id,name,model_id,group_id/id,operation,domain
+access_oteny_bot_user,oteny.bot user read,oteny.bot,base.group_user,r,
+access_oteny_bot_manager,oteny.bot manager,oteny.bot,oteny_bot.group_oteny_bot_manager,crud,
+access_oteny_bot_channel_user,oteny.bot.channel user read,oteny.bot.channel,base.group_user,r,
+access_oteny_bot_channel_manager,oteny.bot.channel manager,oteny.bot.channel,oteny_bot.group_oteny_bot_manager,crud,
+access_oteny_bot_session_user,oteny.bot.session user read,oteny.bot.session,base.group_user,r,
+access_oteny_bot_session_manager,oteny.bot.session manager,oteny.bot.session,oteny_bot.group_oteny_bot_manager,crud,
+access_oteny_bot_turn_user,oteny.bot.turn user read,oteny.bot.turn,base.group_user,r,
+access_oteny_bot_turn_manager,oteny.bot.turn manager,oteny.bot.turn,oteny_bot.group_oteny_bot_manager,crud,
+access_oteny_form_session_user,oteny.form.session user,oteny.form.session,base.group_user,crud,

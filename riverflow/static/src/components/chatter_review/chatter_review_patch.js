@@ -1,4 +1,4 @@
-import { Chatter } from "@mail/chatter/web_portal/chatter";
+import { Chatter } from "@mail/chatter/web_portal_project/chatter";
 import { Thread } from "@mail/core/common/thread_model";
 import { useService } from "@web/core/utils/hooks";
 import { patch } from "@web/core/utils/patch";

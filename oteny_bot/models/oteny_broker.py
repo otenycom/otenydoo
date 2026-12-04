@@ -50,17 +50,17 @@ class OtenyBrokerClient(models.AbstractModel):
         if purpose:
             dedicated = _PURPOSE_TOKEN_PARAMS.get(purpose)
             if dedicated:
-                tok = (icp.get_param(dedicated) or "").strip()
+                tok = (icp.get_str(dedicated) or "").strip()
                 if tok:
                     return tok
             # login-gate's dedicated slot IS TOKEN_PARAM (already checked above).
             if purpose == "login-gate":
                 return ""
-            fallback = (icp.get_param(TOKEN_PARAM) or "").strip()
+            fallback = (icp.get_str(TOKEN_PARAM) or "").strip()
             if fallback.startswith("otmt_"):
                 return fallback
             return ""
-        return (icp.get_param(TOKEN_PARAM) or "").strip()
+        return (icp.get_str(TOKEN_PARAM) or "").strip()
 
     def _broker_purpose_configured(self, purpose):
         """True when a mint for ``purpose`` has a usable bearer (honest UI gate)."""
@@ -77,7 +77,7 @@ class OtenyBrokerClient(models.AbstractModel):
         if requests is None:
             raise UserError(_("The requests library is not available in this Odoo."))
         icp = self.env["ir.config_parameter"].sudo()
-        base = (icp.get_param(BASE_PARAM) or "").rstrip("/")
+        base = (icp.get_str(BASE_PARAM) or "").rstrip("/")
         token = self._broker_token(purpose)
         if not base or not token:
             purpose_hint = {

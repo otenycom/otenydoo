@@ -5,7 +5,7 @@ from .. import post_init_hook
 
 # A valid 1x1 PNG, so a partner image is accepted by the image field.
 TINY_PNG = (
-    b"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
 )
 
 
@@ -51,9 +51,9 @@ class TestCloudFilestoreLocalOnly(TransactionCase):
         seen = []
         original = type(self.attachment)._file_write
 
-        def spy(model, bin_value, checksum):
+        def spy(model, fname, bin_value):
             seen.append(model._cloud_filestore_is_local_only())
-            return original(model, bin_value, checksum)
+            return original(model, fname, bin_value)
 
         self.patch(type(self.attachment), "_file_write", spy)
         self.patch(type(self.attachment), "_storage", lambda self: "file")

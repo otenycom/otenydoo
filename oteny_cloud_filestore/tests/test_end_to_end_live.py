@@ -30,13 +30,13 @@ class TestEndToEndLive(TransactionCase):
         self.addCleanup(ir_attachment_module._STORE_CACHE.clear)
 
         params = self.env["ir.config_parameter"].sudo()
-        params.set_param("oteny_cloud_filestore.endpoint_url", live["endpoint_url"])
-        params.set_param("oteny_cloud_filestore.region", live["region"])
-        params.set_param("oteny_cloud_filestore.bucket", live["bucket"])
-        params.set_param("oteny_cloud_filestore.key_prefix", self.key_prefix)
-        params.set_param("oteny_cloud_filestore.read_access_key_id", live["read_access_key_id"])
-        params.set_param("oteny_cloud_filestore.read_secret_access_key", live["read_secret_access_key"])
-        params.set_param("database.is_neutralized", "")
+        params.set_str("oteny_cloud_filestore.endpoint_url", live["endpoint_url"])
+        params.set_str("oteny_cloud_filestore.region", live["region"])
+        params.set_str("oteny_cloud_filestore.bucket", live["bucket"])
+        params.set_str("oteny_cloud_filestore.key_prefix", self.key_prefix)
+        params.set_str("oteny_cloud_filestore.read_access_key_id", live["read_access_key_id"])
+        params.set_str("oteny_cloud_filestore.read_secret_access_key", live["read_secret_access_key"])
+        params.set_bool("database.is_neutralized", False)
         patch_read_cache(self)
 
         # A store with the write key, only to look into the bucket and clean up.
@@ -77,7 +77,7 @@ class TestEndToEndLive(TransactionCase):
         self.assertEqual(self.writer.head(name), len(content), "the object is in the bucket")
         self.assertFalse(os.path.exists(attachment._full_path(name)), "the local file is gone")
         attachment.invalidate_recordset(["raw"])
-        self.assertEqual(attachment.raw, content)
+        self.assertEqual(attachment.raw.content, content)
 
     def test_clone_reads_with_read_key(self):
         attachment, content = self._create_attachment()
@@ -86,7 +86,7 @@ class TestEndToEndLive(TransactionCase):
         self.write_key.return_value = (None, None)
         self.assertEqual(self.env["ir.attachment"]._cloud_filestore_mode(), "clone")
         attachment.invalidate_recordset(["raw"])
-        self.assertEqual(attachment.raw, content, "a clone reads the object with the read key")
+        self.assertEqual(attachment.raw.content, content, "a clone reads the object with the read key")
 
         # A new file on a clone stays local and never reaches the bucket.
         local_attachment = self.env["ir.attachment"].create({"name": "clone.bin", "raw": os.urandom(64)})

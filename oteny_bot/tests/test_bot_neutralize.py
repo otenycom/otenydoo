@@ -41,7 +41,7 @@ class TestBotNeutralize(TransactionCase):
     def test_sql_replay_clears_params_and_unbinds_uplink(self):
         icp = self.env["ir.config_parameter"].sudo()
         for key in BROKER_PARAMS:
-            icp.set_param(key, f"seed-{key}")
+            icp.set_str(key, f"seed-{key}")
 
         channel = self.env["discuss.channel"].create({"name": "HR-and-Bot (neutralize test)"})
         bot = self.env["oteny.bot"].sudo().create({
@@ -54,12 +54,13 @@ class TestBotNeutralize(TransactionCase):
         })
 
         self.env.cr.execute(NEUTRALIZE_SQL.read_text())
+        self.env.transaction.invalidate_ormcache("stable")
         icp.invalidate_model()
         bot.invalidate_recordset()
 
         for key in BROKER_PARAMS:
             self.assertFalse(
-                icp.get_param(key),
+                icp.get_str(key),
                 f"{key} should be gone after neutralize.sql",
             )
         self.assertFalse(bot.uplink_ref)

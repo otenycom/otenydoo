@@ -8,7 +8,7 @@
             <form>
                 <header>
                     <button name="reset_workflow_to_xml" type="object"
-                        string="Reset to XML" icon="fa-refresh"
+                        string="Reset to XML" icon="refresh"
                         confirm="Reset all states and transitions to their XML definitions? Manual changes will be lost and manually-added records will be archived."
                         class="oe_highlight" />
                 </header>
@@ -46,7 +46,7 @@
                         <page string="Start Transitions" name="start_transitions">
                             <div>
                                 <button name="workflow_add_start_transition" type="object" class="oe_link" data-hotkey="n"
-                                    icon="fa-plus">
+                                    icon="add">
                                     Add Start Transition</button>
                             </div>
                             <field name="workflow_start_transition_ids" default_order="sequence,name,id" widget="riverflow_one2many">
@@ -63,7 +63,7 @@
                         <page string="States" name="states">
                             <div>
                                 <button name="workflow_add_state" type="object" class="oe_link" data-hotkey="n"
-                                    icon="fa-plus">
+                                    icon="add">
                                     Add State</button>
                             </div>
                             <field name="state_ids" default_order="sequence,name,id" widget="riverflow_one2many">

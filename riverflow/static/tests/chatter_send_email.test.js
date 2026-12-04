@@ -1,4 +1,4 @@
-import { describe, test } from "@odoo/hoot";
+import { describe, expect, test } from "@odoo/hoot";
 import {
     click,
     contains,
@@ -7,7 +7,7 @@ import {
     start,
     startServer,
 } from "@mail/../tests/mail_test_helpers";
-import { asyncStep, getService, onRpc, waitForSteps } from "@web/../tests/web_test_helpers";
+import { getService, onRpc } from "@web/../tests/web_test_helpers";
 
 /**
  * Send Email in the chatter (plan riverflow/plans/chatter-send-message.md). The Python
@@ -24,7 +24,7 @@ test("Send Email takes the place of Send message by the thread's e-mail mode", a
     const pyEnv = await startServer();
     const partnerId = pyEnv["res.partner"].create({ name: "Client Contact" });
     onRpc("res.partner", "action_riverflow_send_email", ({ args }) => {
-        asyncStep(`send email ${args[0]}`);
+        expect.step(`send email ${args[0]}`);
         return { type: "ir.actions.act_window_close" };
     });
     await start();
@@ -33,13 +33,13 @@ test("Send Email takes the place of Send message by the thread's e-mail mode", a
     await contains(".o-riverflow-Chatter-sendEmail", { count: 0 });
 
     const store = getService("mail.store");
-    store.Thread.insert({ model: "res.partner", id: partnerId, riverflowEmailMode: "send_email" });
+    store["mail.thread"].insert({ model: "res.partner", id: partnerId, riverflowEmailMode: "send_email" });
     await contains(".o-riverflow-Chatter-sendEmail", { text: "Send Email" });
     await contains(".o-mail-Chatter-sendMessage", { count: 0 });
     await click(".o-riverflow-Chatter-sendEmail");
-    await waitForSteps([`send email ${partnerId}`]);
+    await expect.waitForSteps([`send email ${partnerId}`]);
 
-    store.Thread.insert({ model: "res.partner", id: partnerId, riverflowEmailMode: "note_only" });
+    store["mail.thread"].insert({ model: "res.partner", id: partnerId, riverflowEmailMode: "note_only" });
     await contains(".o-riverflow-Chatter-sendEmail", { count: 0 });
     await contains(".o-mail-Chatter-sendMessage", { count: 0 });
     await contains(".o-mail-Chatter-logNote");
@@ -70,7 +70,7 @@ test("Reply shows on an e-mail that went out and replies to it", async () => {
         message_type: "email",
     });
     onRpc("res.partner", "action_riverflow_reply", ({ args }) => {
-        asyncStep(`reply ${args[1]}`);
+        expect.step(`reply ${args[1]}`);
         return { type: "ir.actions.act_window_close" };
     });
     await start();
@@ -78,7 +78,7 @@ test("Reply shows on an e-mail that went out and replies to it", async () => {
     await contains(".o-mail-Message", { count: 2 });
 
     const store = getService("mail.store");
-    store.Thread.insert({
+    store["mail.thread"].insert({
         model: "res.partner",
         id: partnerId,
         riverflowEmailMode: "send_email",
@@ -87,5 +87,5 @@ test("Reply shows on an e-mail that went out and replies to it", async () => {
     await contains(".o-mail-Message:contains('Order Writer') [title='Reply']");
     await contains(".o-mail-Message:contains('Colleague Writer') [title='Reply']", { count: 0 });
     await click(".o-mail-Message:contains('Order Writer') [title='Reply']");
-    await waitForSteps([`reply ${sentId}`]);
+    await expect.waitForSteps([`reply ${sentId}`]);
 });

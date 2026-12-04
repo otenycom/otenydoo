@@ -1,6 +1,6 @@
 {
     "name": "Oteny Oops Log",
-    "version": "19.0.1.0",
+    "version": "20.0.1.0",
     "summary": "Every fault that a user meets in the web client, saved for the administrator, on Odoo Community.",
     "description": """
 When the web client opens its error dialog ("Oops! Something went wrong…"),
@@ -24,9 +24,9 @@ clicks Share in the dialog; Odoo Community saves nothing.
     "category": "Hidden",
     "depends": ["base", "web", "oteny_base"],
     "data": [
-        "security/ir.model.access.csv",
         "data/ir_config_parameter.xml",
         "views/oteny_oops_log_views.xml",
+        'security/ir.access.csv',
     ],
     "assets": {
         "web.assets_backend": [

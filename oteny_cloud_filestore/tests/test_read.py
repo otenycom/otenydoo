@@ -52,7 +52,7 @@ class TestCloudFilestoreRead(CloudFilestoreReadMixin, TransactionCase):
 
     def test_read_from_bucket_when_not_local(self):
         attachment = self._bucket_only_attachment()
-        self.assertEqual(attachment.raw, b"bucket content")
+        self.assertEqual(attachment.raw.content, b"bucket content")
 
     def test_read_prefers_local(self):
         attachment = self._bucket_only_attachment()
@@ -62,18 +62,18 @@ class TestCloudFilestoreRead(CloudFilestoreReadMixin, TransactionCase):
             local_file.write(b"local content")
         self.fake.objects[attachment.store_fname] = b"other content"
         with patch.object(self.fake, "get", wraps=self.fake.get) as get:
-            self.assertEqual(attachment.raw, b"local content")
+            self.assertEqual(attachment.raw.content, b"local content")
         get.assert_not_called()
 
     def test_read_size_limit(self):
         attachment = self._bucket_only_attachment(b"abcdef")
-        self.assertEqual(attachment._file_read(attachment.store_fname, size=3), b"abc")
+        self.assertEqual(attachment._cloud_filestore_read(attachment.store_fname, size=3)[0], b"abc")
 
     def test_read_missing_returns_empty(self):
         attachment = self._bucket_only_attachment()
         self.fake.objects.clear()
         with patch.object(type(attachment), "_cloud_filestore_alert"), self.assertLogs(LOGGER, "WARNING"):
-            self.assertEqual(attachment._file_read(attachment.store_fname), b"")
+            self.assertEqual(attachment._file_read().content, b"")
 
     def test_read_missing_object_only_logs(self):
         """A lost object is not an outage: it must never open or close the alert."""
@@ -84,7 +84,7 @@ class TestCloudFilestoreRead(CloudFilestoreReadMixin, TransactionCase):
             with patch.object(type(attachment), "_cloud_filestore_alert") as alert, self.assertLogs(
                 LOGGER, "WARNING"
             ) as logs:
-                self.assertEqual(attachment._file_read(attachment.store_fname), b"")
+                self.assertEqual(attachment._file_read().content, b"")
             self.assertIn("not in the bucket", logs.output[0])
             alert.assert_not_called()
 
@@ -94,7 +94,7 @@ class TestCloudFilestoreRead(CloudFilestoreReadMixin, TransactionCase):
         with patch.object(self.fake, "get", side_effect=refusal), patch.object(
             type(attachment), "_cloud_filestore_alert"
         ) as alert, self.assertLogs(LOGGER, "WARNING"):
-            self.assertEqual(attachment._file_read(attachment.store_fname), b"")
+            self.assertEqual(attachment._file_read().content, b"")
         self.assertEqual(alert.call_args.args[0], "_bucket_failed")
 
     def test_read_per_file_refusal_only_logs(self):
@@ -103,7 +103,7 @@ class TestCloudFilestoreRead(CloudFilestoreReadMixin, TransactionCase):
         with patch.object(self.fake, "get", side_effect=refusal), patch.object(
             type(attachment), "_cloud_filestore_alert"
         ) as alert, self.assertLogs(LOGGER, "WARNING"):
-            self.assertEqual(attachment._file_read(attachment.store_fname), b"")
+            self.assertEqual(attachment._file_read().content, b"")
         alert.assert_not_called()
 
     def test_copy_refuses_unreadable_file(self):
@@ -116,7 +116,7 @@ class TestCloudFilestoreRead(CloudFilestoreReadMixin, TransactionCase):
             with self.assertRaises(UserError):
                 attachment.copy()
         self.fake.down = False
-        self.assertEqual(attachment.copy().raw, b"bucket content")
+        self.assertEqual(attachment.copy().raw.content, b"bucket content")
 
     def test_copy_missing_object_copies_empty(self):
         """A file that is gone for good copies empty, as plain Odoo does."""
@@ -164,7 +164,7 @@ class TestCloudFilestoreRead(CloudFilestoreReadMixin, TransactionCase):
         with patch.object(type(attachment), "_cloud_filestore_alert") as alert, self.assertLogs(
             "odoo.addons.oteny_cloud_filestore.models.ir_attachment", level="WARNING"
         ):
-            self.assertEqual(attachment._file_read(attachment.store_fname), b"")
+            self.assertEqual(attachment._file_read().content, b"")
         alert.assert_called_once()
         self.assertEqual(alert.call_args.args[0], "_bucket_failed")
 
@@ -175,7 +175,7 @@ class TestCloudFilestoreRead(CloudFilestoreReadMixin, TransactionCase):
         with patch.object(type(attachment), "_cloud_filestore_alert") as alert, self.assertLogs(
             "odoo.addons.oteny_cloud_filestore.models.ir_attachment", level="WARNING"
         ):
-            self.assertEqual(attachment._file_read(attachment.store_fname), b"")
+            self.assertEqual(attachment._file_read().content, b"")
         alert.assert_not_called()
 
 

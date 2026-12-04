@@ -44,7 +44,7 @@ class OtenyBotRiverflow(models.Model):
         """Switch on the inactive bot crons when ``database.is_neutralized`` is set; return
         the xml ids that were switched on. ``sudo``, because a bot binds itself as its own
         seam user, which may not read ``ir.cron``."""
-        if not self.env["ir.config_parameter"].sudo().get_param("database.is_neutralized"):
+        if not self.env["ir.config_parameter"].sudo().get_bool("database.is_neutralized"):
             return []
         armed = []
         for xmlid in BOT_CRON_XMLIDS:

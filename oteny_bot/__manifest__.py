@@ -1,6 +1,6 @@
 {
     "name": "Oteny Business Bot",
-    "version": "19.0.1.253",
+    "version": "20.0.1.253",
     "depends": ["base", "mail", "web"],
     "external_dependencies": {"python": ["mistune"]},
     "author": "Oteny",
@@ -29,8 +29,8 @@ _work_probe and _work_release; a missing engine answers ok=False. See README.md.
 """,
     "data": [
         "security/oteny_bot_groups.xml",
-        "security/ir.model.access.csv",
         "views/oteny_bot_views.xml",
+        'security/ir.access.csv',
     ],
     "assets": {
         "web.assets_backend": [

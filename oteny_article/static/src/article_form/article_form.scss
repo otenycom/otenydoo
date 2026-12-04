@@ -77,7 +77,7 @@
     .o_oteny_article_search {
         padding: 1rem 0.875rem 0.75rem;
 
-        .fa-search {
+        [data-icon='search'] {
             left: 1.65rem;
             color: $o-gray-500;
             pointer-events: none;

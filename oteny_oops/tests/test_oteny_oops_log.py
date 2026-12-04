@@ -166,7 +166,7 @@ class TestOtenyOopsLog(TransactionCase):
         self.assertTrue(still_met.exists())
 
     def test_max_age_parameter_is_read(self):
-        self.env["ir.config_parameter"].sudo().set_param("oteny_oops.max_age_days", "7")
+        self.env["ir.config_parameter"].sudo().set_int("oteny_oops.max_age_days", 7)
         older = self._record(8)
         younger = self._record(6)
         self.Log._gc_old_records()

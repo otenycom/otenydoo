@@ -2,16 +2,15 @@
 
 import {
     Component,
-    useEffect,
-    useExternalListener,
-    useState,
-    useSubEnv,
+    proxy,
+    useListener,
 } from "@odoo/owl";
 import { _t } from "@web/core/l10n/translation";
-import { SIZES } from "@web/core/ui/ui_service";
+import { SIZES } from "@web/core/ui/ui_utils";
 import { useService } from "@web/core/utils/hooks";
 import { patch } from "@web/core/utils/patch";
 import { createElement, setAttributes } from "@web/core/utils/xml";
+import { useLayoutEffect, useSubEnv } from "@web/owl2/utils";
 import { session } from "@web/session";
 import { FormCompiler } from "@web/views/form/form_compiler";
 import { FormController } from "@web/views/form/form_controller";
@@ -73,10 +72,9 @@ function writeStoredPreference(resModel, value) {
 // layout would correctly flip on each click.
 export class FormWideToggle extends Component {
     static template = "oteny_shortcut.FormWideToggle";
-    static props = {};
 
     setup() {
-        this.formWideState = useState(this.env.formWide.state);
+        this.formWideState = proxy(this.env.formWide.state);
         this.toggle = this.env.formWide.toggle;
         this.titleNarrow = _t("Switch to narrow view");
         this.titleWide = _t("Switch to wide view");
@@ -110,7 +108,7 @@ patch(FormController.prototype, {
         const stored = readStoredPreference(resModel);
         const initialIsWide = stored ? stored === "wide" : xmlDefaultsWide;
 
-        const state = useState({
+        const state = proxy({
             // The system parameter, from the session info: when it is
             // off the toggle button stays hidden, but the wide/narrow
             // class is still applied so a default-wide form stays wide.
@@ -123,7 +121,7 @@ patch(FormController.prototype, {
             // listener below.
             atXXL: ui.size >= SIZES.XXL,
         });
-        useExternalListener(window, "resize", () => {
+        useListener(window, "resize", () => {
             state.atXXL = ui.size >= SIZES.XXL;
         });
         const formWide = {
@@ -145,11 +143,11 @@ patch(FormController.prototype, {
         // the available width without firing a resize, so they keep stale
         // measurements -- e.g. the status bar segments visibly overflow
         // after wide -> narrow until the user actually resizes the
-        // window. useEffect runs after OWL has patched the DOM with the
+        // window. useLayoutEffect runs after OWL has patched the DOM with the
         // new className, and the rAF inside it lets the browser apply
         // layout and paint before we synthesize the resize event.
         let wideEffectInitialized = false;
-        useEffect(
+        useLayoutEffect(
             () => {
                 if (!wideEffectInitialized) {
                     wideEffectInitialized = true;

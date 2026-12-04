@@ -1,4 +1,4 @@
-import { Chatter } from "@mail/chatter/web_portal/chatter";
+import { Chatter } from "@mail/chatter/web_portal_project/chatter";
 import { Composer } from "@mail/core/common/composer";
 import { messageActionsRegistry, registerMessageAction } from "@mail/core/common/message_actions";
 import "@mail/core/web/message_actions_patch";
@@ -39,8 +39,8 @@ patch(Chatter.prototype, {
         return [...super.requestList, "riverflowEmailMode"];
     },
 
-    get childSubEnv() {
-        const res = super.childSubEnv;
+    get subEnv() {
+        const res = super.subEnv;
         if (res.inChatter) {
             Object.assign(res.inChatter, {
                 riverflowReply: (messageId) => this.onRiverflowReply(messageId),
@@ -72,7 +72,7 @@ patch(Chatter.prototype, {
     async riverflowRunEmailAction(method, args) {
         const thread = this.state.thread;
         if (!thread.id) {
-            const saved = await this.props.saveRecord?.();
+            const saved = await this.webChatterProps.saveRecord?.();
             if (!saved) {
                 return;
             }
@@ -101,10 +101,10 @@ registerMessageAction("riverflow-reply", {
         [...(thread.riverflowIncomingEmailIds || []), ...(thread.riverflowSentEmailIds || [])].includes(
             message.id
         ),
-    icon: "fa fa-reply",
+    icon: "reply",
     name: _t("Reply"),
     onSelected: ({ message, owner }) => owner.env.inChatter.riverflowReply(message.id),
-    sequence: 15,
+    sequence: 5,
 });
 
 /**

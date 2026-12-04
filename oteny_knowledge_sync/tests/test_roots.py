@@ -31,7 +31,7 @@ class TestRoots(TransactionCase):
         self.Param = self.env["ir.config_parameter"].sudo()
 
     def _configure(self, *roots):
-        self.Param.set_param("oteny_knowledge_sync.roots", "\n".join(f"{n}={p}" for n, p in roots))
+        self.Param.set_str("oteny_knowledge_sync.roots", "\n".join(f"{n}={p}" for n, p in roots))
 
     def _tree(self, label):
         return self.Article.search([("x_skill_is_managed", "=", True), ("x_skill_root", "=", label)])
@@ -94,7 +94,7 @@ class TestRoots(TransactionCase):
     def test_default_roots_are_the_addons_entries_that_hold_skills(self):
         from unittest.mock import patch
         from odoo.tools import config
-        self.Param.set_param("oteny_knowledge_sync.roots", "")
+        self.Param.set_str("oteny_knowledge_sync.roots", "")
         plain = Path(self.tmp.name) / "plain"; plain.mkdir()
         fake = [str(plain), str(self.root_a), str(self.root_b), str(self.root_b)]
         with patch.dict(config.options, {"addons_path": fake}):
@@ -110,11 +110,11 @@ class TestRoots(TransactionCase):
         from odoo.tools import config
         index = self.root_a / ".claude" / "skills" / "SKILL.MD"
         index.write_text("---\nknowledge_root: radar\n---\n" + index.read_text())
-        self.Param.set_param("oteny_knowledge_sync.roots", "")
+        self.Param.set_str("oteny_knowledge_sync.roots", "")
         with patch.dict(config.options, {"addons_path": [str(self.root_a), str(self.root_b)]}):
             labels = [label for label, _p in self.Sync._skill_roots()]
         self.assertEqual(labels, ["radar", "beta"], "No declaration: the folder name stays the fallback")
-        self.Param.set_param("oteny_knowledge_sync.roots", f"{self.root_a}\nExplicit={self.root_b}")
+        self.Param.set_str("oteny_knowledge_sync.roots", f"{self.root_a}\nExplicit={self.root_b}")
         self.assertEqual([label for label, _p in self.Sync._skill_roots()], ["radar", "Explicit"])
         self._configure(("Explicit", self.root_a))
         self.assertEqual([label for label, _p in self.Sync._skill_roots()], ["Explicit"],

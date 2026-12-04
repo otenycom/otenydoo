@@ -1,6 +1,6 @@
 {
     "name": "Cloud Filestore",
-    "version": "19.0.1.119",
+    "version": "20.0.1.119",
     "category": "Tools",
     "summary": "Keep the contents of user files in an S3 bucket",
     "description": """
@@ -11,11 +11,11 @@
     "depends": ["base", "mail", "web", "oteny_base"],
     "external_dependencies": {"python": ["boto3"]},
     "data": [
-        "security/ir.model.access.csv",
         "data/ir_config_parameter.xml",
         "data/discuss_channel.xml",
         "data/ir_cron.xml",
         "views/cloud_filestore_cache_views.xml",
+        'security/ir.access.csv',
     ],
     "post_init_hook": "post_init_hook",
     "post_load": "post_load",

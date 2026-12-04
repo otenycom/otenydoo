@@ -1,3 +1,4 @@
+import { t, useProps } from "@odoo/owl";
 import { registry } from "@web/core/registry";
 import { useService } from "@web/core/utils/hooks";
 import { StatusBarField, statusBarField } from "@web/views/fields/statusbar/statusbar_field";
@@ -7,11 +8,10 @@ const fieldRegistry = registry.category("fields");
 
 export class RiverflowStatusBar extends StatusBarField {
     static template = "riverflow.RiverflowStatusBar";
-    static props = {
-        ...StatusBarField.props,
-        statusbarJsonField: { type: String, optional: true },
-        captionField: { type: String, optional: true },
-    };
+    riverflowProps = useProps({
+        statusbarJsonField: t.string().optional(),
+        captionField: t.string().optional(),
+    });
 
     setup() {
         super.setup();
@@ -27,7 +27,7 @@ export class RiverflowStatusBar extends StatusBarField {
     getAllItems() {
         // statusbar_json_field: the statusbar of a linked record, for a form that
         // shows that record's workflow in its header (default: the record's own).
-        const json = this.props.record.data[this.props.statusbarJsonField || "state_id_statusbar_json"];
+        const json = this.props.record.data[this.riverflowProps.statusbarJsonField || "state_id_statusbar_json"];
         const statuses = json && json["states"];
         if (!statuses) {
             // This happens in new-record mode, where the record is not saved yet
@@ -42,13 +42,13 @@ export class RiverflowStatusBar extends StatusBarField {
      * buttons they are.
      */
     get captionRecord() {
-        return this.props.captionField && this.props.record.data[this.props.captionField];
+        return this.riverflowProps.captionField && this.props.record.data[this.riverflowProps.captionField];
     }
 
     /** Open the linked record, as a click on a read-only Many2one does (many2one.js). */
     async openCaptionRecord() {
         const action = await this.orm.call(
-            this.props.record.fields[this.props.captionField].relation,
+            this.props.record.fields[this.riverflowProps.captionField].relation,
             "get_formview_action",
             [[this.captionRecord.id]],
             { context: this.props.record.context }

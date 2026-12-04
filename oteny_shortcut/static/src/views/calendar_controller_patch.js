@@ -1,7 +1,7 @@
 /** @odoo-module **/
 
-import { useSubEnv } from "@odoo/owl";
 import { patch } from "@web/core/utils/patch";
+import { useSubEnv } from "@web/owl2/utils";
 import { CalendarController } from "@web/views/calendar/calendar_controller";
 
 // Why this exists:

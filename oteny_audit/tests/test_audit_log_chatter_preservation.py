@@ -262,7 +262,7 @@ class TestAuditLogChatterPreservation(TransactionCase):
             "model": "res.partner", "res_id": 0, "body": "", "message_type": "notification",
             "subtype_id": self.env.ref("mail.mt_note").id,
         })
-        self.assertEqual(self._insert_name(message), "Note")
+        self.assertEqual(self._insert_name(message), self.env.ref("mail.mt_note").name)
 
     def test_message_delete_row_has_the_same_name(self):
         partner = self.env["res.partner"].create({"name": "Name probe 3"})

@@ -33,15 +33,15 @@ class TestCloudFilestoreServerWide(CloudFilestoreReadMixin, TransactionCase):
         """The base class method reads the bucket, as it does while modules before this one load."""
         self._patch_cloud_filestore()
         attachment = self._bucket_only_attachment(b"read by the base method")
-        model = self.env["ir.attachment"]
+        self.assertEqual(BaseIrAttachment._file_read(attachment).content, b"read by the base method")
         self.assertEqual(
-            BaseIrAttachment._file_read(model, attachment.store_fname), b"read by the base method"
+            ir_attachment_module.cloud_filestore_read(attachment, attachment.store_fname, size=4),
+            (b"read", False),
         )
-        self.assertEqual(BaseIrAttachment._file_read(model, attachment.store_fname, size=4), b"read")
         # Mode off: Odoo's own behaviour, empty bytes for a file that is not local.
         self.mode = "off"
         with patch.object(self.fake, "get", wraps=self.fake.get) as get:
-            self.assertEqual(BaseIrAttachment._file_read(model, attachment.store_fname), b"")
+            self.assertEqual(BaseIrAttachment._file_read(attachment).content, b"")
         get.assert_not_called()
 
     def test_not_server_wide_hook_only_logs(self):
@@ -73,7 +73,7 @@ class TestCloudFilestoreServerWide(CloudFilestoreReadMixin, TransactionCase):
         self._patch_cloud_filestore()
         alert = self.startPatcher(patch.object(type(self.env["ir.attachment"]), "_cloud_filestore_alert"))
         params = self.env["ir.config_parameter"].sudo()
-        params.set_param(ALERTED_PARAM, False)
+        params.set_str(ALERTED_PARAM, False)
         not_server_wide = {"server_wide_modules": ["base", "web"]}
         server_wide = {"server_wide_modules": ["base", "web", "oteny_cloud_filestore"]}
 
@@ -84,19 +84,19 @@ class TestCloudFilestoreServerWide(CloudFilestoreReadMixin, TransactionCase):
             return [call.args[0] for call in alert.call_args_list]
 
         self.assertEqual(run_job(not_server_wide), ["_not_server_wide"])
-        self.assertTrue(params.get_param(ALERTED_PARAM))
+        self.assertTrue(params.get_str(ALERTED_PARAM))
         # The next run stays silent while the line is still missing.
         self.assertEqual(run_job(not_server_wide), [])
         # The line is fixed: the job clears the parameter and posts nothing.
         self.assertEqual(run_job(server_wide), [])
-        self.assertFalse(params.get_param(ALERTED_PARAM))
+        self.assertFalse(params.get_str(ALERTED_PARAM))
         # A later regression alerts again.
         self.assertEqual(run_job(not_server_wide), ["_not_server_wide"])
         # A database that is not in production mode never alerts.
-        params.set_param(ALERTED_PARAM, False)
+        params.set_str(ALERTED_PARAM, False)
         self.mode = "clone"
         self.assertEqual(run_job(not_server_wide), [])
-        self.assertFalse(params.get_param(ALERTED_PARAM))
+        self.assertFalse(params.get_str(ALERTED_PARAM))
 
     def test_read_before_module_loads(self):
         """The early branch: a registry where this module is not loaded yet reads the bucket.
@@ -147,15 +147,15 @@ class TestCloudFilestoreNotServerWideAlert(TransactionCase):
     def test_alert_posts_and_keeps_outage_state(self):
         channel = self.env["discuss.channel"].create({"name": "Cloud filestore alerts"})
         params = self.env["ir.config_parameter"].sudo()
-        params.set_param("oteny_cloud_filestore.alert_channel_id", str(channel.id))
-        params.set_param("oteny_cloud_filestore.outage_since", "")
+        params.set_str("oteny_cloud_filestore.alert_channel_id", str(channel.id))
+        params.set_str("oteny_cloud_filestore.outage_since", "")
         # The alert posts through a separate cursor in the test transaction: flush so it sees the channel.
         self.env.flush_all()
-        self.registry_enter_test_mode(register_cleanup=True)
+        self.enterContext(self.registry_test_mode())
         self.env["oteny.cloud.filestore.alert"]._not_server_wide()
         # The message came from the separate cursor, so the cache of this cursor does not hold it yet.
         channel.invalidate_recordset()
         messages = channel.message_ids.filtered(lambda message: message.message_type == "comment")
         self.assertEqual(len(messages), 1)
         self.assertIn("server-wide", messages.body)
-        self.assertFalse(params.get_param("oteny_cloud_filestore.outage_since"))
+        self.assertFalse(params.get_str("oteny_cloud_filestore.outage_since"))

@@ -7,28 +7,29 @@
          fa_icon_field.scss). An icon whose class the page cannot render shows
          as its class instead of as an empty square. -->
     <t t-name="oteny_shortcut.FaIconField">
-        <span t-if="props.readonly" class="o_fa_icon_field d-inline-flex align-items-center gap-2">
-            <i t-if="iconClass" t-attf-class="fa #{iconClass}"/>
-            <span class="text-muted" t-esc="iconClass"/>
+        <span t-if="this.props.readonly" class="o_fa_icon_field d-inline-flex align-items-center gap-2">
+            <i t-if="this.iconClass and this.isKnown(this.iconClass)" class="oi" t-att-data-icon="this.iconClass"/>
+            <span class="text-muted" t-out="this.iconClass"/>
         </span>
         <SelectMenu t-else=""
             menuClass="'o_fa_icon_field_menu'"
             searchPlaceholder.translate="Search an icon"
             autoSort="false"
             required="false"
-            value="iconClass"
-            choices="choices"
-            onSelect.bind="onSelect">
-            <span t-if="iconClass" class="o_fa_icon_field d-inline-flex align-items-center gap-2">
-                <i t-attf-class="fa #{iconClass}"/>
-                <span t-esc="iconClass"/>
+            value="this.iconClass"
+            choices="this.choices"
+            onSelect.bind="this.onSelect">
+            <span t-if="this.iconClass" class="o_fa_icon_field d-inline-flex align-items-center gap-2">
+                <i t-if="this.isKnown(this.iconClass)" class="oi" t-att-data-icon="this.iconClass"/>
+                <span t-out="this.iconClass"/>
             </span>
             <span t-else="" class="text-muted">Choose an icon</span>
             <t t-set-slot="choice" t-slot-scope="choice">
-                <i t-if="isKnown(choice.data.value)"
-                    t-attf-class="o_fa_icon_field_choice fa #{choice.data.value}"
+                <i t-if="this.isKnown(choice.data.value)"
+                    class="oi o_fa_icon_field_choice"
+                    t-att-data-icon="choice.data.value"
                     t-att-title="choice.data.value"/>
-                <span t-else="" class="text-muted" t-esc="choice.data.value"/>
+                <span t-else="" class="text-muted" t-out="choice.data.value"/>
             </t>
         </SelectMenu>
     </t>

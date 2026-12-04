@@ -91,8 +91,8 @@ class TestCloudObjectStream(CloudFilestoreReadMixin, HttpCase):
         attachment = self._bucket_only_attachment(raw)
         self.fake.fail_after_chunks = 1
         received = None
-        # The server logs the broken connection too: werkzeug "Error on request".
-        with self.assertLogs("werkzeug", level="ERROR") as server_logs, self.assertLogs(
+        # The server logs the broken connection too: odoo.http.server at ERROR level.
+        with self.assertLogs("odoo.http.server", level="ERROR") as server_logs, self.assertLogs(
             LOGGER, level="WARNING"
         ) as logs:
             try:
@@ -100,9 +100,9 @@ class TestCloudObjectStream(CloudFilestoreReadMixin, HttpCase):
                 received = response.content
             except requests.exceptions.RequestException:
                 pass  # the connection broke: the browser sees a failed download
-            wait_for(lambda: server_logs.records)  # werkzeug logs last
+            wait_for(lambda: server_logs.records)  # http server logs last
         self.assertTrue(any("broke off" in line and attachment.store_fname in line for line in logs.output))
-        self.assertTrue(any("Error on request" in line for line in server_logs.output))
+        self.assertTrue(any("CloudStoreUnavailable" in line for line in server_logs.output))
         if received is not None:
             self.assertLess(len(received), len(raw))
         self.assertTrue(self.fake.opened[-1].closed)

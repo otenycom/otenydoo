@@ -33,11 +33,11 @@ class TestCloudFilestoreMode(TransactionCase):
 
     def _configure_bucket(self):
         params = self.env["ir.config_parameter"].sudo()
-        params.set_param("oteny_cloud_filestore.endpoint_url", "http://store.test:3900")
-        params.set_param("oteny_cloud_filestore.region", "garage")
-        params.set_param("oteny_cloud_filestore.bucket", "test-bucket")
-        params.set_param("oteny_cloud_filestore.read_access_key_id", "read-id")
-        params.set_param("oteny_cloud_filestore.read_secret_access_key", "read-secret")
+        params.set_str("oteny_cloud_filestore.endpoint_url", "http://store.test:3900")
+        params.set_str("oteny_cloud_filestore.region", "garage")
+        params.set_str("oteny_cloud_filestore.bucket", "test-bucket")
+        params.set_str("oteny_cloud_filestore.read_access_key_id", "read-id")
+        params.set_str("oteny_cloud_filestore.read_secret_access_key", "read-secret")
 
     def test_mode_off_without_bucket(self):
         with write_key(WRITE_KEY):
@@ -46,7 +46,7 @@ class TestCloudFilestoreMode(TransactionCase):
 
     def test_mode_production(self):
         self._configure_bucket()
-        self.env["ir.config_parameter"].sudo().set_param("database.is_neutralized", "")
+        self.env["ir.config_parameter"].sudo().set_bool("database.is_neutralized", False)
         with write_key(WRITE_KEY):
             self.assertEqual(self.attachment._cloud_filestore_mode(), "production")
             self.assertIsNotNone(self.attachment._cloud_filestore_store())
@@ -58,7 +58,7 @@ class TestCloudFilestoreMode(TransactionCase):
 
     def test_mode_neutralized_with_key_is_clone(self):
         self._configure_bucket()
-        self.env["ir.config_parameter"].sudo().set_param("database.is_neutralized", "True")
+        self.env["ir.config_parameter"].sudo().set_bool("database.is_neutralized", True)
         with write_key(WRITE_KEY):
             self.assertEqual(self.attachment._cloud_filestore_mode(), "clone")
             # The write key in odoo.conf must never reach the store.
@@ -72,8 +72,8 @@ class TestCloudFilestoreMode(TransactionCase):
     def test_clone_without_read_keys_has_no_store(self):
         self._configure_bucket()
         params = self.env["ir.config_parameter"].sudo()
-        params.set_param("oteny_cloud_filestore.read_access_key_id", "")
-        params.set_param("oteny_cloud_filestore.read_secret_access_key", "")
+        params.set_str("oteny_cloud_filestore.read_access_key_id", "")
+        params.set_str("oteny_cloud_filestore.read_secret_access_key", "")
         with write_key(NO_WRITE_KEY):
             with patch.object(ir_attachment_module, "CloudStore") as store_class:
                 self.assertIsNone(self.attachment._cloud_filestore_store())
@@ -90,7 +90,7 @@ class TestCloudFilestoreMode(TransactionCase):
 
     def test_store_uses_write_key_in_production_and_is_cached(self):
         self._configure_bucket()
-        self.env["ir.config_parameter"].sudo().set_param("database.is_neutralized", "")
+        self.env["ir.config_parameter"].sudo().set_bool("database.is_neutralized", False)
         ir_attachment_module._STORE_CACHE.clear()
         with write_key(WRITE_KEY):
             with patch.object(ir_attachment_module, "CloudStore") as store_class:
@@ -100,7 +100,7 @@ class TestCloudFilestoreMode(TransactionCase):
                 self.assertEqual(store_class.call_count, 1)
                 self.assertEqual(store_class.call_args.kwargs["access_key_id"], "write-id")
                 # A settings change builds a new store.
-                self.env["ir.config_parameter"].sudo().set_param("oteny_cloud_filestore.bucket", "other")
+                self.env["ir.config_parameter"].sudo().set_str("oteny_cloud_filestore.bucket", "other")
                 self.attachment._cloud_filestore_store()
                 self.assertEqual(store_class.call_count, 2)
 
@@ -108,8 +108,8 @@ class TestCloudFilestoreMode(TransactionCase):
         """boto3 raises ValueError for an endpoint without scheme: the store is then disabled."""
         self._configure_bucket()
         params = self.env["ir.config_parameter"].sudo()
-        params.set_param("oteny_cloud_filestore.endpoint_url", "fsn1.example.invalid")
-        params.set_param("database.is_neutralized", "")
+        params.set_str("oteny_cloud_filestore.endpoint_url", "fsn1.example.invalid")
+        params.set_bool("database.is_neutralized", False)
         filestore = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, filestore, ignore_errors=True)
         model = type(self.attachment)
@@ -128,7 +128,7 @@ class TestCloudFilestoreMode(TransactionCase):
         # A file that is not local reads as empty bytes, never as an exception.
         os.unlink(path)
         with self.assertLogs("odoo.addons.oteny_cloud_filestore.models.ir_attachment", "WARNING"):
-            self.assertEqual(attachment._file_read(attachment.store_fname), b"")
+            self.assertEqual(attachment._file_read().content, b"")
         self.assertEqual(ir_attachment_module._STORE_CACHE, {})
 
     def test_write_key_comes_from_its_own_section(self):

@@ -1,4 +1,4 @@
-import { Component, onWillStart, onWillUpdateProps, useState } from "@odoo/owl";
+import { Component, onWillStart, onWillUpdateProps, proxy, t, useProps } from "@odoo/owl";
 import { useService } from "@web/core/utils/hooks";
 import { useDebounced } from "@web/core/utils/timing";
 
@@ -27,16 +27,16 @@ export function buildArticleTree(articles) {
  */
 export class ArticleSidebar extends Component {
     static template = "oteny_article.ArticleSidebar";
-    static props = {
-        activeId: { type: [Number, { value: false }] },
-        version: Number,
-        openArticle: Function,
-    };
+    props = useProps({
+        activeId: t.or([t.number(), t.literal(false)]),
+        version: t.number(),
+        openArticle: t.function(),
+    });
 
     setup() {
         this.orm = useService("orm");
         this.action = useService("action");
-        this.state = useState({
+        this.state = proxy({
             roots: [],
             expanded: {},
             search: "",

@@ -44,7 +44,7 @@
                 </header>
                 <sheet>
                     <div class="oe_button_box" name="button_box">
-                        <button name="action_open_sessions" type="object" class="oe_stat_button" icon="fa-comments-o">
+                        <button name="action_open_sessions" type="object" class="oe_stat_button" icon="forum">
                             <field name="session_count" widget="statinfo" string="Exchanges"/>
                         </button>
                     </div>

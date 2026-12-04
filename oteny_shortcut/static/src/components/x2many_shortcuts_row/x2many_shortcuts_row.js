@@ -1,6 +1,7 @@
 /** @odoo-module **/
 
-import { Component } from "@odoo/owl";
+import { Component, t, useProps } from "@odoo/owl";
+import { resolveShortcutIcon } from "@oteny_shortcut/fields/fa_icon/fa_icons";
 
 /**
  * The row of shortcut buttons above an in-form list (an x2many field in
@@ -16,10 +17,14 @@ import { Component } from "@odoo/owl";
  */
 export class X2ManyShortcutsRow extends Component {
     static template = "oteny_shortcut.X2ManyShortcutsRow";
-    static props = {
-        shortcuts: Array,
-        activeId: { optional: true },
-        onClick: Function,
-        inToolbar: { type: Boolean, optional: true },
-    };
+    props = useProps({
+        shortcuts: t.array(),
+        activeId: t.any().optional(),
+        onClick: t.function(),
+        inToolbar: t.boolean().optional(),
+    });
+
+    shortcutIcon(shortcut) {
+        return resolveShortcutIcon(shortcut.shortcut_icon);
+    }
 }

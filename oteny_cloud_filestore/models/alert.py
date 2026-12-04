@@ -20,7 +20,7 @@ class CloudFilestoreAlert(models.AbstractModel):
 
     @api.model
     def _outage_since(self):
-        return self.env["ir.config_parameter"].sudo().get_param(PARAM_PREFIX + "outage_since", "")
+        return self.env["ir.config_parameter"].sudo().get_str(PARAM_PREFIX + "outage_since", "")
 
     @api.model
     def _bucket_failed(self, reason):
@@ -81,8 +81,10 @@ class CloudFilestoreAlert(models.AbstractModel):
                 if row is None or bool(row[0]) != expect_open:
                     return
                 cr.execute("UPDATE ir_config_parameter SET value = %s WHERE key = %s", [outage_since, key])
-                _post_to_alert_channel(api.Environment(cr, SUPERUSER_ID, {}), message)
-            self.env.registry.clear_cache("stable")
+                alert_env = api.Environment(cr, SUPERUSER_ID, {})
+                _post_to_alert_channel(alert_env, message)
+                alert_env.transaction.invalidate_ormcache("stable")
+            self.env.transaction.invalidate_ormcache("stable")
         except Exception as error:  # noqa: BLE001
             _logger.warning("Cloud filestore: alert not posted: %s", type(error).__name__)
 
@@ -107,7 +109,7 @@ class CloudFilestoreAlert(models.AbstractModel):
 
 def _post_to_alert_channel(env, message):
     """Post the message in the alert channel; log it when no channel is set."""
-    channel_id = int(env["ir.config_parameter"].get_param(PARAM_PREFIX + "alert_channel_id", "0") or 0)
+    channel_id = int(env["ir.config_parameter"].get_str(PARAM_PREFIX + "alert_channel_id", "0") or 0)
     channel = env["discuss.channel"].browse(channel_id).exists()
     if channel:
         channel.message_post(body=message, message_type="comment", subtype_xmlid="mail.mt_comment")

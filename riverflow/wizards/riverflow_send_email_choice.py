@@ -21,7 +21,7 @@ class RiverflowSendEmailChoice(models.TransientModel):
                 buttons.append(
                     {
                         "index": index,
-                        "icon": "fa-envelope",
+                        "icon": "mail", "iconClass": "oi-filled",
                         "caption": transition.name,
                         "help": transition.description,
                         "action": "action_open_transition",

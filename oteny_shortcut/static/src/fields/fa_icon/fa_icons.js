@@ -1,110 +1,832 @@
 /** @odoo-module **/
 
 /**
- * The Font Awesome icons this backend has loaded, read once from the
- * stylesheets of the page.
+ * The Material Symbols icons bundled in Odoo 20's backend font
+ * (``material_symbols_outlined_subset.woff2``, generated from Odoo's
+ * ``web/tooling/icons/icons_wishlist.txt``).
  *
- * Odoo ships Font Awesome 4.7 in web.assets_backend and gives every icon one
- * rule of the shape ".fa-name::before { content: '\fxxx' }". That rule is the
- * only place where the set of icon names exists in the browser: there is no
- * list to import, so a chooser has to read the stylesheets. Odoo does the same
- * twice in its own code — the pictogram tab of the media dialog
- * (html_editor/utils/fonts.js) and the Studio icon picker (web_studio/utils.js,
- * enterprise only). This module repeats the idea in a few lines so that
- * oteny_shortcut keeps depending on "web" alone.
+ * Odoo 20 renders icons via Material Symbols ligatures
+ * (``<i class="oi" data-icon="schedule"/>``) instead of per-icon Font Awesome
+ * CSS rules, so the list cannot be scraped from ``document.styleSheets``.
+ * Keeping the subset list here lets ``oteny_shortcut`` keep depending only on
+ * ``web`` and work without an extra RPC.
  */
+export const MATERIAL_ICONS = [
+    "ac_unit",
+    "accessibility",
+    "accessible",
+    "accessible_forward",
+    "account_balance",
+    "account_circle",
+    "account_tree",
+    "add",
+    "add_2",
+    "add_box",
+    "add_circle",
+    "add_reaction",
+    "add_shopping_cart",
+    "alarm_add",
+    "alternate_email",
+    "anchor",
+    "android_cell_5_bar",
+    "apps",
+    "archive",
+    "area_chart",
+    "arrow_back",
+    "arrow_back_ios_new",
+    "arrow_circle_down",
+    "arrow_circle_left",
+    "arrow_circle_right",
+    "arrow_circle_up",
+    "arrow_downward",
+    "arrow_drop_down",
+    "arrow_drop_down_circle",
+    "arrow_drop_up",
+    "arrow_forward",
+    "arrow_forward_ios",
+    "arrow_left",
+    "arrow_range",
+    "arrow_right",
+    "arrow_selector_tool",
+    "arrow_upward",
+    "article",
+    "assignment",
+    "attach_file",
+    "attach_money",
+    "audio_description",
+    "audio_file",
+    "autorenew",
+    "back_hand",
+    "backspace",
+    "badge",
+    "balance",
+    "bar_chart",
+    "barcode",
+    "bathtub",
+    "battery_0_bar",
+    "battery_2_bar",
+    "battery_3_bar",
+    "battery_5_bar",
+    "battery_full",
+    "bed",
+    "blind",
+    "block",
+    "bluetooth",
+    "book",
+    "bookmark",
+    "brush",
+    "bug_report",
+    "build",
+    "business",
+    "cached",
+    "cake",
+    "calculate",
+    "calendar_add_on",
+    "calendar_clock",
+    "calendar_today",
+    "call_merge",
+    "campaign",
+    "cancel",
+    "card_giftcard",
+    "cardiology",
+    "cell_merge",
+    "center_focus_weak",
+    "chat_bubble",
+    "check",
+    "check_box",
+    "check_circle",
+    "checklist",
+    "chevron_backward",
+    "chevron_forward",
+    "chevron_left",
+    "chevron_right",
+    "child_care",
+    "circle",
+    "clear_all",
+    "close",
+    "close_fullscreen",
+    "close_small",
+    "closed_caption",
+    "cloud",
+    "cloud_download",
+    "cloud_upload",
+    "code",
+    "coffee",
+    "colorize",
+    "colors",
+    "confirmation_number",
+    "contact_mail",
+    "contact_page",
+    "content_copy",
+    "content_cut",
+    "content_paste",
+    "contract",
+    "contrast",
+    "copyright",
+    "credit_card",
+    "crisis_alert",
+    "crop",
+    "crop_landscape",
+    "crop_rotate",
+    "crown",
+    "currency_bitcoin",
+    "currency_lira",
+    "currency_pound",
+    "currency_ruble",
+    "currency_rupee",
+    "currency_yen",
+    "dark_mode",
+    "database",
+    "delete",
+    "deployed_code",
+    "description",
+    "deselect",
+    "design_services",
+    "desktop_access_disabled",
+    "desktop_windows",
+    "device_thermostat",
+    "dialpad",
+    "diamond",
+    "directions_bike",
+    "directions_boat",
+    "directions_bus",
+    "directions_car",
+    "dns",
+    "dock_to_left",
+    "dock_to_right",
+    "download",
+    "drafts",
+    "drag_indicator",
+    "drive_file_move",
+    "early_on",
+    "east",
+    "eco",
+    "edit",
+    "edit_square",
+    "eject",
+    "emergency",
+    "error",
+    "euro",
+    "event_available",
+    "event_busy",
+    "event_upcoming",
+    "expand",
+    "expand_circle_down",
+    "expand_circle_up",
+    "expand_content",
+    "expand_less",
+    "expand_more",
+    "experiment",
+    "explore",
+    "extension",
+    "factory",
+    "family_history",
+    "fast_forward",
+    "fast_rewind",
+    "favorite",
+    "fax",
+    "female",
+    "filter_alt",
+    "fire_extinguisher",
+    "flag",
+    "flash_on",
+    "flight",
+    "flip_to_back",
+    "flip_to_front",
+    "folder",
+    "folder_check",
+    "folder_open",
+    "folder_zip",
+    "font_download",
+    "fork_right",
+    "format_align_center",
+    "format_align_justify",
+    "format_align_left",
+    "format_align_right",
+    "format_bold",
+    "format_h1",
+    "format_h2",
+    "format_h3",
+    "format_h4",
+    "format_h5",
+    "format_h6",
+    "format_image_front",
+    "format_image_inline_left",
+    "format_image_left",
+    "format_image_right",
+    "format_indent_decrease",
+    "format_indent_increase",
+    "format_italic",
+    "format_list_bulleted",
+    "format_list_numbered",
+    "format_paragraph",
+    "format_quote",
+    "format_underlined",
+    "forum",
+    "forward",
+    "fullscreen",
+    "fullscreen_exit",
+    "gavel",
+    "gif_box",
+    "grain",
+    "graph_2",
+    "graphic_eq",
+    "grid_view",
+    "group",
+    "handshake",
+    "headphones",
+    "hearing",
+    "hearing_disabled",
+    "height",
+    "help",
+    "help_outline",
+    "history",
+    "home",
+    "horizontal_align_left",
+    "horizontal_align_right",
+    "hourglass_bottom",
+    "hourglass_disabled",
+    "hourglass_empty",
+    "hourglass_top",
+    "how_to_vote",
+    "image",
+    "inbox",
+    "indeterminate_check_box",
+    "info",
+    "ink_eraser",
+    "inventory_2",
+    "key",
+    "keyboard",
+    "keyboard_arrow_down",
+    "keyboard_arrow_left",
+    "keyboard_arrow_right",
+    "keyboard_arrow_up",
+    "keyboard_double_arrow_down",
+    "keyboard_double_arrow_left",
+    "keyboard_double_arrow_right",
+    "keyboard_double_arrow_up",
+    "label",
+    "laptop",
+    "left_panel_close",
+    "left_panel_open",
+    "light",
+    "light_mode",
+    "lightbulb",
+    "link",
+    "link_off",
+    "list_alt",
+    "local_bar",
+    "local_hospital",
+    "local_shipping",
+    "local_taxi",
+    "location_on",
+    "lock",
+    "lock_open",
+    "login",
+    "logout",
+    "luggage",
+    "mail",
+    "male",
+    "manufacturing",
+    "map",
+    "medical_services",
+    "memory",
+    "menu",
+    "mic",
+    "mic_off",
+    "minimize",
+    "mobile_off",
+    "mode_comment",
+    "money_bag",
+    "monitor",
+    "more_horiz",
+    "more_vert",
+    "mouse",
+    "movie",
+    "music_note",
+    "my_location",
+    "near_me",
+    "newspaper",
+    "no_encryption",
+    "north",
+    "north_east",
+    "north_west",
+    "notifications",
+    "notifications_off",
+    "open_in_browser",
+    "open_in_new",
+    "open_with",
+    "package_2",
+    "padding",
+    "palette",
+    "pan_tool_alt",
+    "park",
+    "pause",
+    "pause_circle",
+    "payments",
+    "percent",
+    "person",
+    "person_add",
+    "person_remove",
+    "pets",
+    "phone",
+    "phone_cancel",
+    "phone_forwarded",
+    "phone_in_talk",
+    "phone_paused",
+    "photo_camera",
+    "picture_as_pdf",
+    "pie_chart",
+    "play_arrow",
+    "play_circle",
+    "podcasts",
+    "power",
+    "power_settings_new",
+    "print",
+    "priority_high",
+    "progress_activity",
+    "public",
+    "published_with_changes",
+    "push_pin",
+    "qr_code",
+    "question_mark",
+    "radio_button_checked",
+    "radio_button_unchecked",
+    "receipt_long",
+    "recenter",
+    "recycling",
+    "redo",
+    "refresh",
+    "remove",
+    "remove_circle",
+    "reorder",
+    "repeat",
+    "reply",
+    "reply_all",
+    "resize",
+    "restaurant",
+    "road",
+    "rocket",
+    "rocket_launch",
+    "rotate_right",
+    "rss_feed",
+    "save",
+    "schedule",
+    "school",
+    "science",
+    "screen_rotation_alt",
+    "search",
+    "security",
+    "select_all",
+    "sell",
+    "send",
+    "sentiment_dissatisfied",
+    "sentiment_neutral",
+    "sentiment_sad",
+    "sentiment_satisfied",
+    "settings",
+    "settings_applications",
+    "shadow",
+    "share",
+    "shopping_bag",
+    "shopping_bag_speed",
+    "shopping_basket",
+    "shopping_cart",
+    "shopping_cart_checkout",
+    "show_chart",
+    "shower",
+    "shuffle",
+    "sign_language",
+    "signal_cellular_4_bar",
+    "signpost",
+    "skip_next",
+    "skip_previous",
+    "slideshow",
+    "smartphone",
+    "sort",
+    "sort_by_alpha",
+    "south",
+    "south_east",
+    "south_west",
+    "speed",
+    "sports_bar",
+    "sports_score",
+    "sports_soccer",
+    "square",
+    "stacks",
+    "stadia_controller",
+    "star",
+    "star_half",
+    "stethoscope",
+    "sticky_note_2",
+    "stop",
+    "stop_circle",
+    "storage",
+    "storefront",
+    "streetview",
+    "strikethrough_s",
+    "stylus_laser_pointer",
+    "subdirectory_arrow_left",
+    "subdirectory_arrow_right",
+    "subscript",
+    "subtitles",
+    "subway",
+    "superscript",
+    "support",
+    "swap_horiz",
+    "swap_vert",
+    "sync_alt",
+    "table",
+    "table_chart",
+    "tablet",
+    "tag",
+    "task",
+    "terminal",
+    "text_ad",
+    "text_fields",
+    "thumb_down",
+    "thumb_up",
+    "timer",
+    "title",
+    "today",
+    "toggle_off",
+    "toggle_on",
+    "toolbar",
+    "train",
+    "transgender",
+    "translate",
+    "travel",
+    "trophy",
+    "troubleshoot",
+    "tty",
+    "tune",
+    "tv",
+    "two_wheeler",
+    "umbrella",
+    "unarchive",
+    "undo",
+    "unpublished",
+    "upload",
+    "usb",
+    "verified",
+    "vertical_align_bottom",
+    "vertical_align_center",
+    "vertical_align_top",
+    "video_call",
+    "video_file",
+    "videocam",
+    "view_column",
+    "view_kanban",
+    "view_list",
+    "view_module",
+    "view_timeline",
+    "visibility",
+    "visibility_off",
+    "volume_down",
+    "volume_off",
+    "volume_up",
+    "wand_stars",
+    "warning",
+    "water_drop",
+    "west",
+    "whatshot",
+    "widgets",
+    "width",
+    "wifi",
+    "work",
+    "zoom_in",
+    "zoom_out",
+];
 
-// A rule defines an icon when its selector names the icon class "fa-name" and,
-// at most, the base class "fa" beside it, in either order. Anchoring the match
-// this way keeps the helper rules out (.fa-lg, .fa-spin, .fa-stack-1x, the
-// bullets of .fa-ul) and keeps the icons of Odoo's fontawesome_overridden.scss
-// in: that file writes ".fa.fa-tiktok::before" for an icon it adds and
-// ".fa-twitter.fa::before" for one that already exists (dropped as a duplicate
-// below, because the name is the same).
-const ICON_SELECTOR = /^\.(?:fa\.)?(fa-[a-z0-9-]+)(?:\.fa)?::?before$/;
+const MATERIAL_ICON_SET = new Set(MATERIAL_ICONS);
+
+/**
+ * Legacy Font Awesome 4.7 class names stored in existing ``ir.filters`` records
+ * mapped to their Odoo 20 Material Symbols equivalents.
+ */
+export const LEGACY_FA_ICON_MAP = {
+    "fa-address-book": "contact_page",
+    "fa-address-book-o": "contact_page",
+    "fa-address-card": "badge",
+    "fa-address-card-o": "badge",
+    "fa-anchor": "anchor",
+    "fa-archive": "archive",
+    "fa-area-chart": "area_chart",
+    "fa-arrow-down": "arrow_downward",
+    "fa-arrow-left": "arrow_back",
+    "fa-arrow-right": "arrow_forward",
+    "fa-arrow-up": "arrow_upward",
+    "fa-arrows-h": "arrow_range",
+    "fa-at": "alternate_email",
+    "fa-ban": "block",
+    "fa-bank": "account_balance",
+    "fa-bar-chart": "bar_chart",
+    "fa-bar-chart-o": "bar_chart",
+    "fa-barcode": "barcode",
+    "fa-bed": "bed",
+    "fa-bell": "notifications",
+    "fa-bell-o": "notifications",
+    "fa-bell-slash": "notifications_off",
+    "fa-bicycle": "directions_bike",
+    "fa-bolt": "flash_on",
+    "fa-book": "book",
+    "fa-bookmark": "bookmark",
+    "fa-bookmark-o": "bookmark",
+    "fa-briefcase": "work",
+    "fa-bug": "bug_report",
+    "fa-building": "business",
+    "fa-building-o": "business",
+    "fa-bullhorn": "campaign",
+    "fa-bus": "directions_bus",
+    "fa-calculator": "calculate",
+    "fa-calendar": "calendar_today",
+    "fa-calendar-o": "calendar_today",
+    "fa-calendar-check-o": "event_available",
+    "fa-calendar-minus-o": "event_busy",
+    "fa-calendar-plus-o": "calendar_add_on",
+    "fa-calendar-times-o": "event_busy",
+    "fa-camera": "photo_camera",
+    "fa-car": "directions_car",
+    "fa-certificate": "verified",
+    "fa-check": "check",
+    "fa-check-circle": "check_circle",
+    "fa-check-circle-o": "check_circle",
+    "fa-check-square": "check_box",
+    "fa-check-square-o": "check_box",
+    "fa-clipboard": "assignment",
+    "fa-clock-o": "schedule",
+    "fa-clone": "content_copy",
+    "fa-close": "close",
+    "fa-cloud": "cloud",
+    "fa-cloud-download": "cloud_download",
+    "fa-cloud-upload": "cloud_upload",
+    "fa-code": "code",
+    "fa-cog": "settings",
+    "fa-cogs": "settings_applications",
+    "fa-comment": "chat_bubble",
+    "fa-comment-o": "chat_bubble",
+    "fa-comments": "forum",
+    "fa-comments-o": "forum",
+    "fa-compass": "explore",
+    "fa-copy": "content_copy",
+    "fa-credit-card": "credit_card",
+    "fa-cube": "deployed_code",
+    "fa-cubes": "deployed_code",
+    "fa-dashboard": "speed",
+    "fa-database": "database",
+    "fa-desktop": "desktop_windows",
+    "fa-dollar": "attach_money",
+    "fa-download": "download",
+    "fa-edit": "edit",
+    "fa-envelope": "mail",
+    "fa-envelope-o": "mail",
+    "fa-envelope-open": "drafts",
+    "fa-envelope-open-o": "drafts",
+    "fa-eur": "euro",
+    "fa-euro": "euro",
+    "fa-exchange": "swap_horiz",
+    "fa-exclamation": "priority_high",
+    "fa-exclamation-circle": "error",
+    "fa-exclamation-triangle": "warning",
+    "fa-external-link": "open_in_new",
+    "fa-eye": "visibility",
+    "fa-eye-slash": "visibility_off",
+    "fa-file": "description",
+    "fa-file-o": "description",
+    "fa-file-pdf-o": "picture_as_pdf",
+    "fa-file-text": "description",
+    "fa-file-text-o": "description",
+    "fa-files-o": "content_copy",
+    "fa-filter": "filter_alt",
+    "fa-fire": "whatshot",
+    "fa-flag": "flag",
+    "fa-flag-o": "flag",
+    "fa-floppy-o": "save",
+    "fa-folder": "folder",
+    "fa-folder-o": "folder",
+    "fa-folder-open": "folder_open",
+    "fa-folder-open-o": "folder_open",
+    "fa-gear": "settings",
+    "fa-gears": "settings_applications",
+    "fa-gift": "card_giftcard",
+    "fa-globe": "public",
+    "fa-graduation-cap": "school",
+    "fa-group": "group",
+    "fa-heart": "favorite",
+    "fa-heart-o": "favorite",
+    "fa-history": "history",
+    "fa-home": "home",
+    "fa-hourglass": "hourglass_empty",
+    "fa-hourglass-half": "hourglass_empty",
+    "fa-hourglass-o": "hourglass_empty",
+    "fa-id-badge": "badge",
+    "fa-id-card": "badge",
+    "fa-id-card-o": "badge",
+    "fa-image": "image",
+    "fa-inbox": "inbox",
+    "fa-info": "info",
+    "fa-info-circle": "info",
+    "fa-key": "key",
+    "fa-laptop": "laptop",
+    "fa-life-ring": "support",
+    "fa-lightbulb-o": "lightbulb",
+    "fa-line-chart": "show_chart",
+    "fa-link": "link",
+    "fa-list": "format_list_bulleted",
+    "fa-list-alt": "list_alt",
+    "fa-list-ol": "format_list_numbered",
+    "fa-list-ul": "format_list_bulleted",
+    "fa-lock": "lock",
+    "fa-magic": "wand_stars",
+    "fa-map": "map",
+    "fa-map-marker": "location_on",
+    "fa-medkit": "medical_services",
+    "fa-minus": "remove",
+    "fa-minus-circle": "remove_circle",
+    "fa-mobile": "smartphone",
+    "fa-money": "payments",
+    "fa-moon-o": "dark_mode",
+    "fa-paper-plane": "send",
+    "fa-paper-plane-o": "send",
+    "fa-paperclip": "attach_file",
+    "fa-pause": "pause",
+    "fa-pencil": "edit",
+    "fa-pencil-square-o": "edit_square",
+    "fa-phone": "phone",
+    "fa-picture-o": "image",
+    "fa-pie-chart": "pie_chart",
+    "fa-plane": "flight",
+    "fa-play": "play_arrow",
+    "fa-plus": "add",
+    "fa-plus-circle": "add_circle",
+    "fa-plus-square": "add_box",
+    "fa-print": "print",
+    "fa-question": "question_mark",
+    "fa-question-circle": "help",
+    "fa-question-circle-o": "help",
+    "fa-refresh": "refresh",
+    "fa-remove": "close",
+    "fa-repeat": "redo",
+    "fa-reply": "reply",
+    "fa-save": "save",
+    "fa-search": "search",
+    "fa-send": "send",
+    "fa-send-o": "send",
+    "fa-share": "share",
+    "fa-share-alt": "share",
+    "fa-shield": "security",
+    "fa-ship": "directions_boat",
+    "fa-shopping-cart": "shopping_cart",
+    "fa-sign-in": "login",
+    "fa-sign-out": "logout",
+    "fa-sitemap": "account_tree",
+    "fa-sliders": "tune",
+    "fa-smile-o": "sentiment_satisfied",
+    "fa-snowflake-o": "ac_unit",
+    "fa-sort": "swap_vert",
+    "fa-spinner": "progress_activity",
+    "fa-star": "star",
+    "fa-star-o": "star",
+    "fa-sticky-note": "sticky_note_2",
+    "fa-sticky-note-o": "sticky_note_2",
+    "fa-stop": "stop",
+    "fa-subway": "subway",
+    "fa-suitcase": "work",
+    "fa-sun-o": "light_mode",
+    "fa-table": "table_chart",
+    "fa-tachometer": "speed",
+    "fa-tag": "sell",
+    "fa-tags": "label",
+    "fa-tasks": "checklist",
+    "fa-taxi": "local_taxi",
+    "fa-th": "apps",
+    "fa-th-large": "grid_view",
+    "fa-th-list": "view_list",
+    "fa-thumbs-down": "thumb_down",
+    "fa-thumbs-up": "thumb_up",
+    "fa-ticket": "confirmation_number",
+    "fa-times": "close",
+    "fa-times-circle": "cancel",
+    "fa-times-circle-o": "cancel",
+    "fa-train": "train",
+    "fa-trash": "delete",
+    "fa-trash-o": "delete",
+    "fa-trophy": "trophy",
+    "fa-truck": "local_shipping",
+    "fa-undo": "undo",
+    "fa-unlock": "lock_open",
+    "fa-unlock-alt": "lock_open",
+    "fa-upload": "upload",
+    "fa-usd": "attach_money",
+    "fa-user": "person",
+    "fa-user-circle": "account_circle",
+    "fa-user-circle-o": "account_circle",
+    "fa-user-o": "person",
+    "fa-user-plus": "person_add",
+    "fa-user-times": "person_remove",
+    "fa-users": "group",
+    "fa-warning": "warning",
+    "fa-wrench": "build",
+    "fa-ambulance": "medical_services",
+    "fa-android": "oi_android",
+    "fa-angle-down": "keyboard_arrow_down",
+    "fa-bars": "menu",
+    "fa-dot-circle-o": "radio_button_checked",
+    "fa-font": "text_fields",
+    "fa-handshake-o": "handshake",
+    "fa-institution": "account_balance",
+    "fa-keyboard": "keyboard",
+    "fa-map-signs": "signpost",
+    "fa-road": "road",
+    "fa-strikethrough": "strikethrough_s",
+};
+
+const IGNORED_TOKENS = new Set(["fa", "fa-fw", "oi", "oi-fw"]);
+
+/**
+ * Normalize a stored ``shortcut_icon`` value into a Material Symbols
+ * ``data-icon`` name.
+ *
+ * Accepts:
+ * - Material Symbols names directly (``"schedule"``, ``"check"``)
+ * - ``oi_*`` custom Odoo UI icon names (``"oi_view-kanban"``)
+ * - Legacy Font Awesome values stored in existing ``ir.filters`` records
+ *   (``"fa-clock-o"``, ``"fa fa-check"``) via ``LEGACY_FA_ICON_MAP`` or a
+ *   direct match after stripping ``fa-``
+ *
+ * Unknown strings (such as a pre-existing typo) are returned verbatim so the
+ * field widget can show and clear them instead of hiding the value.
+ *
+ * @param {string|false|null|undefined} raw
+ * @returns {string}
+ */
+export function resolveShortcutIcon(raw) {
+    if (!raw || typeof raw !== "string") {
+        return "";
+    }
+    const tokens = raw.trim().split(/\s+/).filter(Boolean);
+    const token = tokens.find((cls) => !IGNORED_TOKENS.has(cls)) || "";
+    if (!token) {
+        return "";
+    }
+    if (MATERIAL_ICON_SET.has(token) || token.startsWith("oi_")) {
+        return token;
+    }
+    if (token in LEGACY_FA_ICON_MAP) {
+        return LEGACY_FA_ICON_MAP[token];
+    }
+    if (token.startsWith("fa-")) {
+        const candidate = token.slice(3).replace(/-/g, "_");
+        if (MATERIAL_ICON_SET.has(candidate)) {
+            return candidate;
+        }
+    }
+    return token;
+}
 
 let cachedIcons = null;
 
 /**
- * The icon names a CSS rule defines, or null when the rule defines no icon.
- * One rule can name several: Font Awesome groups an icon with the older
- * aliases it keeps (".fa-gears:before, .fa-cogs:before"), the aliases first
- * and the current name last.
+ * Every Material Symbols icon the backend font carries, as SelectMenu choices,
+ * ordered by icon name. The search label includes both the Material Symbols
+ * name and any legacy Font Awesome aliases that map to it, so searching for
+ * "clock" finds "schedule" and "gear" finds "settings".
  *
- * @param {CSSRule} rule
- * @returns {string[]|null}
- */
-function iconNamesOf(rule) {
-    // The rule that carries the glyph sets "content" and nothing else. Every
-    // other rule mentioning an icon class sets something else (a font size, an
-    // animation, a position), so this single test drops them all.
-    if (!rule.selectorText || rule.style?.length !== 1 || rule.style[0] !== "content") {
-        return null;
-    }
-    const names = [];
-    for (const part of rule.selectorText.split(",")) {
-        const match = part.trim().match(ICON_SELECTOR);
-        if (!match) {
-            return null;
-        }
-        names.push(match[1]);
-    }
-    return names.length ? names : null;
-}
-
-/**
- * Every icon the page can render, as SelectMenu choices, ordered by class name
- * so that an icon and its variants sit together (fa-cog, fa-cogs). Read once
- * and kept: the stylesheets of a page do not change.
- *
- * @returns {{value: string, label: string}[]} value is the bare class of the
- *      icon ("fa-cogs"), label is what a search matches on.
+ * @returns {{value: string, label: string}[]}
  */
 export function getFontAwesomeIcons() {
     if (cachedIcons) {
         return cachedIcons;
     }
-    const icons = [];
-    const seen = new Set();
-    for (const sheet of document.styleSheets) {
-        let rules;
-        try {
-            rules = sheet.cssRules;
-        } catch {
-            // A stylesheet from another origin refuses to list its rules.
-            continue;
+    const aliasesByTarget = new Map();
+    for (const [faClass, target] of Object.entries(LEGACY_FA_ICON_MAP)) {
+        const alias = faClass.slice(3).replace(/-/g, " ");
+        if (!aliasesByTarget.has(target)) {
+            aliasesByTarget.set(target, new Set());
         }
-        for (const rule of rules || []) {
-            const names = iconNamesOf(rule);
-            if (!names) {
-                continue;
-            }
-            // The last name is the current Font Awesome name; the ones before
-            // it are the older aliases of the same icon ("fa-gears" is
-            // "fa-cogs", "fa-remove" and "fa-close" are "fa-times").
-            const className = names.at(-1);
-            if (seen.has(className)) {
-                continue;
-            }
-            seen.add(className);
-            icons.push({
-                value: className,
-                // What the search box matches on: every name of the icon
-                // without the "fa-" prefix and with the dashes as spaces, so
-                // that a person who types "gears" finds fa-cogs and one who
-                // types "clock" finds fa-clock-o.
-                label: names.map((name) => name.slice(3).replace(/-/g, " ")).join(" "),
-            });
-        }
+        aliasesByTarget.get(target).add(alias);
     }
-    icons.sort((first, second) => first.value.localeCompare(second.value));
-    cachedIcons = icons;
+    cachedIcons = MATERIAL_ICONS.map((name) => {
+        const readable = name.replace(/_/g, " ");
+        const aliases = aliasesByTarget.get(name);
+        const terms = [readable];
+        if (aliases) {
+            for (const alias of aliases) {
+                if (alias !== readable) {
+                    terms.push(alias);
+                }
+            }
+        }
+        return {
+            value: name,
+            label: terms.join(" "),
+        };
+    });
     return cachedIcons;
 }
 
 /**
- * Forget the icons read so far. For the tests, which add a stylesheet of their
- * own and need it read.
+ * Forget the cached icon list. Kept for test helpers.
  */
 export function clearFontAwesomeIconsCache() {
     cachedIcons = null;

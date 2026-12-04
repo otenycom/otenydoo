@@ -41,10 +41,10 @@ defineActions([
 ]);
 
 defineMenus([
-    // An app with an image icon and an app with a Font Awesome icon on a colour.
+    // An app with an image icon and an app with a Material Symbols icon on a colour.
     { id: 1, name: "Partners", actionID: 1, xmlid: "test.partners",
       webIconData: "/web/static/img/default_icon_app.png" },
-    { id: 2, name: "Contacts", actionID: 2, xmlid: "test.contacts", webIcon: "fa fa-address-book,#ffffff,#875A7B" },
+    { id: 2, name: "Contacts", actionID: 2, xmlid: "test.contacts", webIcon: "contact_page,#ffffff,#875A7B" },
     { id: 3, name: "Radar", actionID: 3, xmlid: "test.radar" },
     { id: 4, name: "Calendar", actionID: 4, xmlid: "test.calendar" },
 ]);
@@ -58,7 +58,7 @@ test("the web client starts on the home screen with every app and its icon", asy
     // The test page replaces every image URL with a blank image, so only the
     // presence of the image is checked.
     expect(".o_oteny_home_app:contains(Partners) img.o_oteny_home_icon").toHaveCount(1);
-    expect(".o_oteny_home_app:contains(Contacts) .o_oteny_home_icon i").toHaveClass("fa-address-book");
+    expect(".o_oteny_home_app:contains(Contacts) .o_oteny_home_icon i").toHaveAttribute("data-icon", "contact_page");
     expect(".o_oteny_home_app:contains(Contacts) .o_oteny_home_icon").toHaveStyle({
         backgroundColor: "rgb(135, 90, 123)",
     });

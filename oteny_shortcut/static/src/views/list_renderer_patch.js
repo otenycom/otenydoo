@@ -1,6 +1,6 @@
 /** @odoo-module **/
 
-import { useState } from "@odoo/owl";
+import { proxy } from "@odoo/owl";
 import { patch } from "@web/core/utils/patch";
 import { ListRenderer } from "@web/views/list/list_renderer";
 
@@ -17,7 +17,7 @@ patch(ListRenderer.prototype, {
         // Subscribe this renderer to the field's shortcut state, so a new
         // match result re-renders the rows.
         this.x2manyShortcuts = this.env.x2manyShortcuts
-            ? useState(this.env.x2manyShortcuts)
+            ? proxy(this.env.x2manyShortcuts)
             : null;
     },
 

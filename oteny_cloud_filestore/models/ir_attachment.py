@@ -1,5 +1,6 @@
 import bisect
 import configparser
+import contextlib
 import functools
 import hashlib
 import logging
@@ -15,11 +16,16 @@ from werkzeug.exceptions import NotFound
 from werkzeug.wsgi import ClosingIterator
 
 from odoo import SUPERUSER_ID, api, fields, models
-from odoo.addons.base.models.ir_attachment import IrAttachment as BaseIrAttachment
+from odoo.addons.base.models.ir_attachment import (
+    GC_FILE_SUFFIX,
+    GC_GRACE_PERIOD,
+    IrAttachment as BaseIrAttachment,
+)
 from odoo.addons.base.models.ir_cron import MIN_RUNS_PER_JOB
 from odoo.exceptions import UserError
-from odoo.http import Stream
+from odoo.http.stream import Stream
 from odoo.tools import config, split_every
+from odoo.tools.binary import EMPTY_BINARY, BinaryBytes
 
 from ..tools.cloud_store import (
     DELETE_MANY_MAX,
@@ -118,10 +124,15 @@ class CloudObjectStream(CloudFilestoreStream):
     store_fname = None  # the bucket name of the object, for the log
 
     def __init__(self, cloud_object, **kwargs):
-        super().__init__(**kwargs)
         self._cloud_object = cloud_object
         self._bytes = None
-        self._placeholder = False
+        # Stream.__init__ checks getattr(self, self.type, None) is not None;
+        # avoid reading the bucket object eagerly during construction.
+        self._placeholder = True
+        try:
+            super().__init__(**kwargs)
+        finally:
+            self._placeholder = False
 
     @property
     def data(self):
@@ -197,7 +208,7 @@ WRAPPED_MARKER = "_oteny_cloud_filestore_wrapped"
 
 
 def _cloud_filestore_param(env, key, default=""):
-    return env["ir.config_parameter"].sudo().get_param(PARAM_PREFIX + key, default) or default
+    return env["ir.config_parameter"].sudo().get_str(PARAM_PREFIX + key, default) or default
 
 
 @functools.cache
@@ -239,7 +250,7 @@ def cloud_filestore_mode(env):
         return "off"
     access_key_id, secret_access_key = _cloud_filestore_write_key()
     has_write_key = bool(access_key_id and secret_access_key)
-    is_neutralized = bool(env["ir.config_parameter"].sudo().get_param("database.is_neutralized"))
+    is_neutralized = env["ir.config_parameter"].sudo().get_bool("database.is_neutralized")
     if has_write_key and not is_neutralized:
         return "production"
     return "clone"
@@ -297,12 +308,6 @@ def cloud_filestore_store(env):
     return store
 
 
-def _original_file_read():
-    """Odoo's own `_file_read` of the base class, also after it was wrapped."""
-    method = BaseIrAttachment._file_read
-    return getattr(method, "__wrapped__", method)
-
-
 def cloud_filestore_read(attachment_model, fname, size=None):
     """Read like `_file_read`; return (data, store_unusable).
 
@@ -328,8 +333,14 @@ def cloud_filestore_read(attachment_model, fname, size=None):
     store themselves and never pass here, so they never fill the cache.
     """
     count_read = getattr(attachment_model, "_cloud_filestore_cache_count", None)
-    if os.path.exists(attachment_model._full_path(fname)):
-        data = _original_file_read()(attachment_model, fname, size=size)
+    full_path = attachment_model._full_path(fname)
+    if os.path.exists(full_path):
+        try:
+            with open(full_path, "rb") as local_file:
+                data = local_file.read(size) if size is not None else local_file.read()
+        except OSError:
+            _logger.info("cloud_filestore_read reading %s", full_path, exc_info=True)
+            data = b""
         if count_read is not None:
             count_read(fname)
         return data, False
@@ -338,7 +349,7 @@ def cloud_filestore_read(attachment_model, fname, size=None):
     else:
         mode = cloud_filestore_mode(attachment_model.env)
     if mode == "off":
-        return _original_file_read()(attachment_model, fname, size=size), False
+        return b"", False
     if hasattr(attachment_model, "_cloud_filestore_store"):
         store = attachment_model._cloud_filestore_store()
     else:
@@ -385,8 +396,23 @@ def wrap_base_file_read():
         return
 
     @functools.wraps(original)
-    def _file_read(self, fname, size=None):
-        return cloud_filestore_read(self, fname, size=size)[0]
+    def _file_read(self):
+        assert self.store_fname
+        fname = self.store_fname
+        count_read = getattr(self, "_cloud_filestore_cache_count", None)
+        if os.path.exists(self._full_path(fname)):
+            result = original(self)
+            if count_read is not None:
+                count_read(fname)
+            return result
+        if hasattr(self, "_cloud_filestore_mode"):
+            mode = self._cloud_filestore_mode()
+        else:
+            mode = cloud_filestore_mode(self.env)
+        if mode == "off":
+            return original(self)
+        data, _unusable = cloud_filestore_read(self, fname)
+        return BinaryBytes(data, filename=self.name) if data else EMPTY_BINARY
 
     setattr(_file_read, WRAPPED_MARKER, True)
     BaseIrAttachment._file_read = _file_read
@@ -477,23 +503,24 @@ class IrAttachment(models.Model):
         """
         params = self.env["ir.config_parameter"].sudo()
         key = PARAM_PREFIX + "not_server_wide_alerted"
-        alerted = params.get_param(key)
+        alerted = params.get_str(key)
         if self._cloud_filestore_is_server_wide():
             if alerted:
-                params.set_param(key, False)
+                params.set_str(key, False)
             return
         if alerted:
             return
         self._cloud_filestore_alert("_not_server_wide")
-        params.set_param(key, fields.Datetime.to_string(fields.Datetime.now()))
+        params.set_str(key, fields.Datetime.to_string(fields.Datetime.now()))
 
-    def _set_attachment_data(self, asbytes):
+    def _inverse_raw(self):
         """A content change of local-only rows must not reach the bucket either."""
         if self and all(self.mapped("cloud_local_only")):
             self = self.with_context(cloud_filestore_local_only=True)
-        return super()._set_attachment_data(asbytes)
+        return super()._inverse_raw()
 
-    def _file_write(self, bin_value, checksum):
+    @api.model
+    def _file_write(self, fname, bin_value):
         """Write the file locally as Odoo does, then upload it in production.
 
         The user's save never fails because of the bucket: on a bucket error
@@ -501,42 +528,43 @@ class IrAttachment(models.Model):
         per outage. After a confirmed upload the local copy stays as a cache
         copy, or is removed when it is too large for the cache.
         """
-        fname = super()._file_write(bin_value, checksum)
+        super()._file_write(fname, bin_value)
         if self._cloud_filestore_mode() != "production":
-            return fname
+            return
         if self._cloud_filestore_is_local_only():
             # A local-only file never depends on the bucket: a user file with the same content
             # that was marked earlier must not leave its shared local copy to the eviction.
             self._cloud_filestore_cache_clear_mark(fname)
-            return fname
+            return
         store = self._cloud_filestore_store()
         if store is None:
             # An incomplete key or a bad setting is a failure too, never an ambient-credential fallback.
             _logger.warning("Cloud filestore: no usable store, %s stays local", fname)
             self._cloud_filestore_alert("_bucket_failed", "no usable store settings")
             self._cloud_filestore_cache_clear_mark(fname)
-            return fname
+            return
+        bin_value.seek(0)
+        data = bin_value.read()
         try:
             # The name is the SHA-1 of the content, so an object with this name and
             # size is this file. Asking first spares the bucket a write: Google Cloud
             # Storage limits writes to about one per second per object name.
-            if store.head(fname) != len(bin_value):
-                store.put(fname, bin_value)
+            if store.head(fname) != len(data):
+                store.put(fname, data)
         except CloudStoreError as error:
             if _cloud_filestore_store_unusable(error):
                 _logger.warning("Cloud filestore: upload of %s failed, file stays local: %s", fname, error)
                 self._cloud_filestore_alert("_bucket_failed", str(error))
                 self._cloud_filestore_cache_clear_mark(fname)
-                return fname
+                return
             # The store refused this one file (for example 400 EntityTooLarge).
             # That is not an outage: no alert, so the next good save does not
             # end an outage that never was. The file stays local.
             _logger.warning("Cloud filestore: upload of %s refused, file stays local: %s", fname, error)
             self._cloud_filestore_cache_clear_mark(fname)
-            return fname
-        self._cloud_filestore_after_upload(fname, len(bin_value))
+            return
+        self._cloud_filestore_after_upload(fname, len(data))
         self._cloud_filestore_alert("_bucket_ok")
-        return fname
 
     def _cloud_filestore_after_upload(self, fname, size):
         """Keep or remove the local copy of a file that the bucket confirmed.
@@ -745,7 +773,7 @@ class IrAttachment(models.Model):
         bucket is down. A file that is gone for good copies empty, as plain
         Odoo does, so a record with a lost file can still be duplicated.
         """
-        if (default or {}).keys() & {"datas", "db_datas", "raw"} or self._cloud_filestore_mode() == "off":
+        if (default or {}).keys() & {"db_datas", "raw"} or self._cloud_filestore_mode() == "off":
             return super().copy_data(default=default)
         # The content is read once, here, and handed to Odoo as `raw`: a
         # second read to learn why the first was empty could succeed and
@@ -757,7 +785,8 @@ class IrAttachment(models.Model):
                 data, store_unusable = attachment._cloud_filestore_read(attachment.store_fname)
                 if store_unusable:
                     raise UserError(self.env._("The file is temporarily unavailable; try again later."))
-                attachment_default = {**(default or {}), "raw": data}
+                raw_value = BinaryBytes(data, filename=attachment.name) if data else EMPTY_BINARY
+                attachment_default = {**(default or {}), "raw": raw_value}
             vals_list += super(IrAttachment, attachment).copy_data(default=attachment_default)
         return vals_list
 
@@ -900,7 +929,7 @@ class IrAttachment(models.Model):
             return MIN_HOLD_DAYS
         return days
 
-    def _gc_file_store_unsafe(self):
+    def _gc_file_store_unsafe(self, grace_period=GC_GRACE_PERIOD):
         """Garbage-collect the local filestore; in production this makes no bucket call.
 
         The checklist walk and the whitelist query are reproduced from Odoo,
@@ -908,28 +937,47 @@ class IrAttachment(models.Model):
         In production the marker of an unreferenced name stays (young or
         old): it is the master list of pending bucket deletes, which the
         separate job `_cloud_filestore_delete_expired` works off after the
-        hold time, in short locked batches. Odoo holds its lock for this
-        whole run, and a bucket delete takes milliseconds, not microseconds,
-        so no delete may happen here. A restore sets every marker to the
+        hold time, in short locked batches. A restore sets every marker to the
         restore date, and a lost checklist means no bucket delete at all, so
         both failures are safe.
 
         In clone mode the loop is the same as Odoo's, but a missing local
         file is silent: a clone restore brings the ir.attachment rows and
         the checklist markers, not the file bytes of files that live only
-        in the bucket. Odoo's base method logs each such name at INFO with
-        a full traceback; here it is just a marker to drop. The clone has
-        no write key, so no bucket delete can ever happen from here.
+        in the bucket. The clone has no write key, so no bucket delete can
+        ever happen from here.
         """
         mode = self._cloud_filestore_mode()
         if mode == "off":
-            return super()._gc_file_store_unsafe()
+            return super()._gc_file_store_unsafe(grace_period=grace_period)
+
+        limit_time = time.time() - grace_period
+
+        # Clean up old staged upload files (introduced in Odoo 20).
+        upload_dir = self._full_path("upload")
+        if os.path.isdir(upload_dir):
+            for dirpath, _dirnames, filenames in os.walk(upload_dir):
+                for filename in filenames:
+                    path = os.path.join(dirpath, filename)
+                    try:
+                        if not grace_period or os.path.getmtime(path) < limit_time:
+                            os.unlink(path)
+                    except OSError:
+                        pass
 
         checklist = {}
         for dirpath, _dirnames, filenames in os.walk(self._full_path("checklist")):
             dirname = os.path.basename(dirpath)
             for filename in filenames:
-                checklist["%s/%s" % (dirname, filename)] = os.path.join(dirpath, filename)
+                if filename.endswith(GC_FILE_SUFFIX):
+                    continue
+                check_file = os.path.join(dirpath, filename)
+                try:
+                    if grace_period and os.path.getmtime(check_file) >= limit_time:
+                        continue
+                except OSError:
+                    continue
+                checklist["%s/%s" % (dirname, filename)] = check_file
 
         local_removed = kept = 0
         for names in split_every(self.env.cr.IN_MAX, checklist):
@@ -937,6 +985,12 @@ class IrAttachment(models.Model):
             whitelist = set(row[0] for row in self.env.cr.fetchall())
 
             for fname in names:
+                if grace_period:
+                    try:
+                        if os.path.getmtime(checklist[fname]) >= limit_time:
+                            continue
+                    except OSError:
+                        continue
                 if fname not in whitelist:
                     try:
                         os.unlink(self._full_path(fname))
@@ -995,6 +1049,8 @@ class IrAttachment(models.Model):
         for dirpath, _dirnames, filenames in os.walk(checklist_path):
             dirname = os.path.basename(dirpath)
             for filename in filenames:
+                if filename.endswith(GC_FILE_SUFFIX):
+                    continue
                 markers["%s/%s" % (dirname, filename)] = os.path.join(dirpath, filename)
 
         def is_expired(fname):
@@ -1091,7 +1147,7 @@ class IrAttachment(models.Model):
         names = []
         for folder in sorted(os.listdir(root)) if os.path.isdir(root) else []:
             folder_path = os.path.join(root, folder)
-            if folder == "checklist" or not os.path.isdir(folder_path):
+            if folder in ("checklist", "upload") or not os.path.isdir(folder_path):
                 continue
             for filename in sorted(os.listdir(folder_path)):
                 if os.path.isfile(os.path.join(folder_path, filename)):
@@ -1278,6 +1334,11 @@ class IrAttachment(models.Model):
                     temp_file.write(chunk)
                 temp_file.flush()
                 os.fsync(temp_file.fileno())
+                with contextlib.suppress(PermissionError):
+                    if hasattr(os, "fchmod"):
+                        os.fchmod(temp_file.fileno(), 0o444)
+                    else:
+                        os.chmod(temp_path, 0o444)
             if check_sha1 and digest.hexdigest() != os.path.basename(path):
                 raise ValueError(f"the bytes of {path} do not match its name")
             try:

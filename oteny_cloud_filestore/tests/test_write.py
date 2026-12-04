@@ -19,14 +19,14 @@ class TestCloudFilestoreWrite(TransactionCase):
         cls.attachment = cls.env["ir.attachment"]
         cls.channel = cls.env["discuss.channel"].create({"name": "Cloud filestore alerts"})
         cls.params = cls.env["ir.config_parameter"].sudo()
-        cls.params.set_param("oteny_cloud_filestore.alert_channel_id", str(cls.channel.id))
-        cls.params.set_param("oteny_cloud_filestore.outage_since", "")
+        cls.params.set_str("oteny_cloud_filestore.alert_channel_id", str(cls.channel.id))
+        cls.params.set_str("oteny_cloud_filestore.outage_since", "")
 
     def setUp(self):
         super().setUp()
         # The separate cursor of the alert shares the test transaction.
         self.env.flush_all()
-        self.registry_enter_test_mode(register_cleanup=True)
+        self.enterContext(self.registry_test_mode())
         # Never touch the real filestore of the test database.
         filestore = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, filestore, ignore_errors=True)
@@ -80,13 +80,13 @@ class TestCloudFilestoreWrite(TransactionCase):
         self.assertEqual(attachment.store_fname, twin.store_fname)
         self.assertEqual(self.fake.objects[attachment.store_fname], b"shared bytes")
         self.assertTrue(self._local_exists(twin))
-        self.assertEqual(twin.raw, b"shared bytes")
+        self.assertEqual(twin.raw.content, b"shared bytes")
 
     def test_write_falls_back_when_store_down(self):
         self.fake.down = True
         attachment = self._save(b"file one")
         self.assertTrue(self._local_exists(attachment))
-        self.assertTrue(self.params.get_param("oteny_cloud_filestore.outage_since"))
+        self.assertTrue(self.params.get_str("oteny_cloud_filestore.outage_since"))
         self.assertEqual(len(self._alert_messages()), 1)
         self._save(b"file two")
         self.assertEqual(len(self._alert_messages()), 1)
@@ -96,7 +96,7 @@ class TestCloudFilestoreWrite(TransactionCase):
         self._save(b"file one")
         self.fake.down = False
         attachment = self._save(b"file two")
-        self.assertFalse(self.params.get_param("oteny_cloud_filestore.outage_since"))
+        self.assertFalse(self.params.get_str("oteny_cloud_filestore.outage_since"))
         self.assertEqual(len(self._alert_messages()), 2)
         self.assertFalse(self._local_exists(attachment))
 
@@ -107,11 +107,11 @@ class TestCloudFilestoreWrite(TransactionCase):
         self.assertEqual(len(self._alert_messages()), 1)
 
     def test_no_alert_channel_only_logs(self):
-        self.params.set_param("oteny_cloud_filestore.alert_channel_id", "")
+        self.params.set_str("oteny_cloud_filestore.alert_channel_id", "")
         self.fake.down = True
         attachment = self._save(b"file")
         self.assertTrue(self._local_exists(attachment))
-        self.assertTrue(self.params.get_param("oteny_cloud_filestore.outage_since"))
+        self.assertTrue(self.params.get_str("oteny_cloud_filestore.outage_since"))
 
     def test_clone_never_puts(self):
         self.mode = "clone"
@@ -137,7 +137,7 @@ class TestCloudFilestoreWrite(TransactionCase):
         self.fake.down = True
         self._save(b"file one")
         self._save(b"file two")
-        self.assertTrue(self.params.get_param("oteny_cloud_filestore.outage_since"))
+        self.assertTrue(self.params.get_str("oteny_cloud_filestore.outage_since"))
         self.assertEqual(len(self._alert_messages()), 1)
         # Same on recovery: a stale "outage" hint must not post a second message.
         self.fake.down = False
@@ -164,8 +164,8 @@ class TestCloudFilestoreWrite(TransactionCase):
 
     def test_alert_never_contains_a_key(self):
         read_key, write_key = "READKEYVALUE12345", "WRITEKEYVALUE67890"
-        self.params.set_param("oteny_cloud_filestore.read_access_key_id", read_key)
-        self.params.set_param("oteny_cloud_filestore.read_secret_access_key", read_key + "secret")
+        self.params.set_str("oteny_cloud_filestore.read_access_key_id", read_key)
+        self.params.set_str("oteny_cloud_filestore.read_secret_access_key", read_key + "secret")
         self.startPatcher(
             patch.object(
                 ir_attachment_module, "_cloud_filestore_write_key", return_value=(write_key, write_key + "secret")
@@ -189,18 +189,18 @@ class TestCloudFilestoreWrite(TransactionCase):
             attachment = self._save(b"too large")
         self.assertIn("refused", logs.output[0])
         self.assertTrue(self._local_exists(attachment))
-        self.assertFalse(self.params.get_param("oteny_cloud_filestore.outage_since"))
+        self.assertFalse(self.params.get_str("oteny_cloud_filestore.outage_since"))
         self.assertFalse(self._alert_messages())
 
     def test_deleted_state_row_still_posts_one_alert(self):
         """An admin can delete the outage_since parameter; the next outage must still alert."""
         self.env.cr.execute("DELETE FROM ir_config_parameter WHERE key = 'oteny_cloud_filestore.outage_since'")
-        self.env.registry.clear_cache("stable")
+        self.env.transaction.invalidate_ormcache("stable")
         self.fake.down = True
         with self.assertLogs("odoo.addons.oteny_cloud_filestore.models.ir_attachment", "WARNING"):
             self._save(b"file one")
             self._save(b"file two")
-        self.assertTrue(self.params.get_param("oteny_cloud_filestore.outage_since"))
+        self.assertTrue(self.params.get_str("oteny_cloud_filestore.outage_since"))
         self.assertEqual(len(self._alert_messages()), 1)
 
     def test_store_wide_refusal_stays_local_and_alerts_once(self):
@@ -212,5 +212,5 @@ class TestCloudFilestoreWrite(TransactionCase):
             second = self._save(b"file two")
         self.assertTrue(self._local_exists(first))
         self.assertTrue(self._local_exists(second))
-        self.assertTrue(self.params.get_param("oteny_cloud_filestore.outage_since"))
+        self.assertTrue(self.params.get_str("oteny_cloud_filestore.outage_since"))
         self.assertEqual(len(self._alert_messages()), 1)

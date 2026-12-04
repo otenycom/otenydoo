@@ -3,7 +3,8 @@ import { Dialog } from "@web/core/dialog/dialog";
 import { download } from "@web/core/network/download";
 import { registry } from "@web/core/registry";
 import { hidePDFJSButtons } from "@web/core/utils/pdfjs";
-import { Component, useEffect, useRef } from "@odoo/owl";
+import { useLayoutEffect } from "@web/owl2/utils";
+import { Component, signal, t, useProps } from "@odoo/owl";
 
 /**
  * Shows a PDF attachment in a dialog, with Print, Download and Close in the
@@ -18,15 +19,15 @@ import { Component, useEffect, useRef } from "@odoo/owl";
 export class PdfPreviewDialog extends Component {
     static template = "riverflow.PdfPreviewDialog";
     static components = { Dialog };
-    static props = {
-        attachmentId: Number,
-        title: String,
-        close: Function,
-    };
+    props = useProps({
+        attachmentId: t.number(),
+        title: t.string(),
+        close: t.function(),
+    });
+    iframeRef = signal.ref();
 
     setup() {
-        this.iframeRef = useRef("iframe");
-        useEffect(
+        useLayoutEffect(
             (iframe) => {
                 if (iframe) {
                     hidePDFJSButtons(iframe, {
@@ -46,7 +47,7 @@ export class PdfPreviewDialog extends Component {
                     });
                 }
             },
-            () => [this.iframeRef.el]
+            () => [this.iframeRef()]
         );
     }
 
@@ -60,7 +61,7 @@ export class PdfPreviewDialog extends Component {
     }
 
     onPrint() {
-        const viewer = this.iframeRef.el?.contentWindow;
+        const viewer = this.iframeRef()?.contentWindow;
         if (viewer?.PDFViewerApplication) {
             viewer.PDFViewerApplication.triggerPrinting();
         } else {

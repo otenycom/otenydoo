@@ -5,12 +5,12 @@
         <div class="o_oteny_home h-100 overflow-auto">
             <div class="container py-4 py-md-5">
                 <div class="o_oteny_home_search position-relative mx-auto mb-4 mb-md-5">
-                    <i class="fa fa-search position-absolute top-50 translate-middle-y" aria-hidden="true"/>
-                    <input t-ref="search" type="search" class="form-control"
+                    <i class="oi position-absolute top-50 translate-middle-y" data-icon="search" aria-hidden="true"/>
+                    <input t-ref="this.searchRef" type="search" class="form-control"
                         placeholder="Search apps..." aria-label="Search apps"
-                        t-model="state.search" t-on-keydown="onSearchKeydown"/>
+                        t-model="this.search" t-on-keydown="this.onSearchKeydown"/>
                 </div>
-                <t t-set="shownApps" t-value="apps"/>
+                <t t-set="shownApps" t-value="this.apps"/>
                 <div t-if="shownApps.length" class="o_oteny_home_apps row g-3 g-md-4 user-select-none">
                     <div t-foreach="shownApps" t-as="app" t-key="app.id" class="col-4 col-sm-3 col-md-2">
                         <a class="o_oteny_home_app d-flex flex-column align-items-center p-1 text-decoration-none"
@@ -20,9 +20,9 @@
                                 t-att-src="app.webIconData" alt=""/>
                             <div t-else="" class="o_oteny_home_icon d-flex align-items-center justify-content-center"
                                 t-attf-style="background-color: {{app.webIcon.backgroundColor}};">
-                                <i t-att-class="app.webIcon.iconClass" t-attf-style="color: {{app.webIcon.color}};"/>
+                                <i class="oi" t-att-data-icon="app.webIcon.icon" t-attf-style="color: {{app.webIcon.color}};"/>
                             </div>
-                            <span class="o_oteny_home_caption w-100 text-center text-truncate mt-2" t-esc="app.label"/>
+                            <span class="o_oteny_home_caption w-100 text-center text-truncate mt-2" t-out="app.label"/>
                         </a>
                     </div>
                 </div>

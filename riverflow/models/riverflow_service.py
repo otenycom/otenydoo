@@ -1756,7 +1756,7 @@ class Service(models.Model):
                             "author_id": odoobot.id,
                             "email_from": odoobot.email_formatted,
                             "parent_id": note.parent_id.id,
-                            "starred_partner_ids": [(6, 0, note.starred_partner_ids.ids)],
+                            "bookmarked_partner_ids": [(6, 0, note.bookmarked_partner_ids.ids)],
                             "attachment_ids": [(6, 0, new_attachment_ids)],
                         }
                     )

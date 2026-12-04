@@ -2,24 +2,24 @@
 <templates xml:space="preserve">
 
     <t t-name="oteny_shortcut.ViewShortcutsBanner">
-        <t t-set="items" t-value="shortcuts"/>
+        <t t-set="items" t-value="this.shortcuts"/>
         <div t-if="items.length" class="view-shortcuts-banner mx-3 mt-2 mb-1 d-flex gap-2 flex-wrap align-items-center">
             <t t-foreach="items" t-as="shortcut" t-key="shortcut.id">
                 <button
                     type="button"
                     t-attf-class="btn btn-sm #{shortcut.isActive ? 'btn-primary' : 'btn-outline-secondary'}"
                     t-on-click="() => this.onShortcutClick(shortcut)">
-                    <i t-if="shortcut.shortcutIcon" t-attf-class="fa #{shortcut.shortcutIcon} me-1"/>
-                    <i t-if="viewTypeIcon(shortcut)" t-attf-class="#{viewTypeIcon(shortcut)} me-1 opacity-50"/>
-                    <t t-esc="shortcut.description"/>
+                    <i t-if="this.shortcutIcon(shortcut)" class="oi me-1" t-att-data-icon="this.shortcutIcon(shortcut)"/>
+                    <i t-if="this.viewTypeIcon(shortcut)" class="oi me-1 opacity-50" t-att-data-icon="this.viewTypeIcon(shortcut)"/>
+                    <t t-out="shortcut.description"/>
                 </button>
             </t>
-            <button t-if="canStoreLayout"
+            <button t-if="this.canStoreLayout"
                     type="button"
                     class="btn btn-sm btn-outline-secondary ms-auto"
                     title="Store current view layout into the active shortcut"
-                    t-on-click="onStoreLayout">
-                <i class="fa fa-save"/><span class="d-none d-md-inline ms-1">Store Layout</span>
+                    t-on-click="this.onStoreLayout">
+                <i class="oi" data-icon="save"/><span class="d-none d-md-inline ms-1">Store Layout</span>
             </button>
         </div>
     </t>

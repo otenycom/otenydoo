@@ -17,11 +17,11 @@
                 <sheet>
                     <div class="oe_button_box" name="button_box">
                         <button type="object" name="action_view_parent_service"
-                            invisible="not parent_id" class="oe_stat_button" icon="fa-bell">
+                            invisible="not parent_id" class="oe_stat_button" icon="notifications" icon_class="oi-filled">
                             <field name="parent_id" widget="statinfo" />
                         </button>
                         <!-- <button name="action_view_audit_log" type="object"
-                            class="oe_stat_button" icon="fa-book">
+                            class="oe_stat_button" icon="book">
                             Widget field must be char, cannot be date
                             <field name="write_date" widget="statinfo" />
                         </button> -->
@@ -164,7 +164,7 @@
                         <page string="Child Services" name="services">
                             <div>
                                 <button name="add_child_service" type="object" data-hotkey="n"
-                                    icon="fa-plus">
+                                    icon="add">
                                     Add Child Service</button>
                             </div>
                             <!-- Workaround: list view click opens a popup of the child service, instead of the form view.

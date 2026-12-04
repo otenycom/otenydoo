@@ -1,14 +1,15 @@
 /** @odoo-module **/
 
 import { registry } from "@web/core/registry";
+import { onWillRender } from "@web/owl2/utils";
 import { standardFieldProps } from "@web/views/fields/standard_field_props";
-import { Component, onWillRender } from "@odoo/owl";
+import { Component, useProps } from "@odoo/owl";
 
 export class TimingWidget extends Component {
     static template = "riverflow.TimingWidget";
-    static props = {
+    props = useProps({
         ...standardFieldProps,
-    };
+    });
 
     setup() {
         this.timingDataState = {};

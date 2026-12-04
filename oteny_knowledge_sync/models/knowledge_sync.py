@@ -31,7 +31,6 @@ warns. An author does not need to rewrite the href to
 ``../../otenydoo/.claude/skills/…``.
 """
 
-import base64
 import hashlib
 import logging
 import mimetypes
@@ -70,7 +69,7 @@ class KnowledgeSync(models.AbstractModel):
         path is resolved against every addons-path entry's parent. Roots without a
         ``.claude/skills`` folder are logged and skipped.
         """
-        raw = (self.env["ir.config_parameter"].sudo().get_param("oteny_knowledge_sync.roots") or "").strip()
+        raw = (self.env["ir.config_parameter"].sudo().get_str("oteny_knowledge_sync.roots") or "").strip()
         raw_addons = config.get("addons_path") or ""
         if isinstance(raw_addons, str):
             raw_addons = raw_addons.split(",")
@@ -457,7 +456,7 @@ class KnowledgeSync(models.AbstractModel):
             if not att:
                 att = Attachment.create({
                     "name": resolved.name,
-                    "datas": base64.b64encode(data),
+                    "raw": data,
                     "mimetype": mimetypes.guess_type(resolved.name)[0] or "application/octet-stream",
                     "res_model": "oteny.article",
                     "res_id": article.id if article else 0,

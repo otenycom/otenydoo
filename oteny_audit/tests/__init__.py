@@ -8,7 +8,6 @@ from . import test_audit_log_chatter_preservation
 from . import test_audit_log_ignored_container
 from . import test_audit_log_redaction
 from . import test_audit_log_secret_scrub_migration
-from . import test_audit_log_orphan_repair_migration
 from . import test_perf_audit_index
 from . import test_audit_aggregated_partition
 from . import test_audit_log_transaction_id_bigint

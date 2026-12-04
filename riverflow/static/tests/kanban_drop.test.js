@@ -202,6 +202,9 @@ function stepScreenMovesTheCard() {
 async function mountBoard() {
     await makeMockServer();
     MockServer.env["drop.crewman"].create({ name: "Zamora", state_id: 2, team_id: 2 });
+    // Keep Applicant non-empty after moving both Buan and Gacotano so the
+    // column does not disappear in the mock server's web_read_group.
+    MockServer.env["drop.crewman"].create({ name: "Zeta", state_id: 1, team_id: 1 });
     stepScreenMovesTheCard();
     await mountView({
         type: "kanban",

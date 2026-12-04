@@ -166,10 +166,15 @@ class TestBotExecute(TransactionCase):
                 self.env.ref("riverflow.group_service_writer").id,
             ])],
         })
-        self.env["ir.model.access"].search([
+        for access in self.env["ir.access"].search([
             ("model_id", "=", self.env.ref("base.model_ir_model").id),
-            ("perm_read", "=", True),
-        ]).write({"perm_read": False})
+            ("for_read", "=", True),
+        ]):
+            new_op = access.operation.replace("r", "")
+            if new_op:
+                access.operation = new_op
+            else:
+                access.active = False
         service = self._make("Seam prepare", self.state_draft)
         action = service.with_user(user).with_context(
             transition_id=self.trans_mark_today.id,

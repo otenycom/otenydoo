@@ -129,7 +129,7 @@ def patch_read_cache(test_case, limit_mb="0"):
         # A plain function, so the model arrives as `self`; the mock records the call.
         return recorder(attachment_model, method, *args)
 
-    test_case.env["ir.config_parameter"].sudo().set_param("oteny_cloud_filestore.cache_limit_mb", limit_mb)
+    test_case.env["ir.config_parameter"].sudo().set_str("oteny_cloud_filestore.cache_limit_mb", limit_mb)
     model = type(test_case.env["ir.attachment"])
     test_case.startPatcher(patch.dict(ir_attachment_module._CACHE_READS, clear=True))
     test_case.startPatcher(patch.dict(ir_attachment_module._CACHE_FLUSHED_AT, clear=True))

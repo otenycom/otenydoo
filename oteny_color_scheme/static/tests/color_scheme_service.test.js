@@ -1,7 +1,6 @@
 import { expect, mockMatchMedia, test } from "@odoo/hoot";
 import { animationFrame } from "@odoo/hoot-mock";
 import { patchWithCleanup } from "@web/../tests/web_test_helpers";
-import { browser } from "@web/core/browser/browser";
 import { cookie } from "@web/core/browser/cookie";
 import { registry } from "@web/core/registry";
 import { _makeUser, user } from "@web/core/user";
@@ -16,7 +15,7 @@ import { colorSchemeService } from "@oteny_color_scheme/color_scheme_service";
 function setup({ theme, system, renderedIn }) {
     mockMatchMedia({ "prefers-color-scheme": system });
     patchWithCleanup(user, _makeUser({ user_settings: { id: 1, color_scheme: theme } }));
-    patchWithCleanup(browser.location, { reload: () => expect.step("reload") });
+    patchWithCleanup(colorSchemeService, { reload: () => expect.step("reload") });
     if (renderedIn) {
         cookie.set("color_scheme", renderedIn);
     }

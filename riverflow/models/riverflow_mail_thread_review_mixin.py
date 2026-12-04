@@ -1,6 +1,6 @@
 import random
 from lxml import etree, html
-from odoo import api, fields, models, tools, _
+from odoo import api, fields, models, _
 from odoo.tools import html2plaintext, html_escape, is_html_empty
 from markupsafe import Markup
 from odoo.tools.mail import email_split_and_format
@@ -218,7 +218,7 @@ class MailThreadReviewMixin(models.AbstractModel):
         self.ensure_one()
 
         # Construct the record URL and display text
-        base_url = self.env["ir.config_parameter"].sudo().get_param("web.base.url")
+        base_url = self.env["ir.config_parameter"].sudo().get_str("web.base.url")
         record_url = f"{base_url}/web#id={self.id}&model={self._name}&view_type=form"
 
         display_text = html_escape(self.display_name)
@@ -290,7 +290,7 @@ class MailThreadReviewMixin(models.AbstractModel):
         for record in self:
             record.external_message_ids = record._get_filtered_messages(select_internal=False)
 
-    @tools.ormcache()
+    @api.ormcache()
     def _get_system_user_id(self):
         return self.env.ref("base.user_root").id  # always id 1, login name __system__
 
@@ -374,15 +374,14 @@ class MailThreadReviewMixin(models.AbstractModel):
         self.write({"last_external_message_review_time": fields.Datetime.now()})
         self._bus_send_unreviewed_message_count()
 
-    def _thread_to_store(self, store, fields, *, request_list=None):
+    def _store_thread_fields(self, res: Store.FieldList, *, request_list, **kwargs):
         """The chatter of every model with this mixin shows the review count and the
         Mark as Reviewed button in its top bar; the count comes with the thread data,
         because a form loads only the fields of its view (plan
         riverflow/plans/mark-as-reviewed-in-chatter.md, D1 and D2)."""
-        super()._thread_to_store(store, fields, request_list=request_list)
+        super()._store_thread_fields(res, request_list=request_list, **kwargs)
         if request_list and "unreviewedMessageCount" in request_list:
-            for thread in self:
-                store.add(thread, {"unreviewedMessageCount": thread.unreviewed_message_count}, as_thread=True)
+            res.attr("unreviewedMessageCount", lambda t: t.unreviewed_message_count)
 
     def _bus_send_unreviewed_message_count(self):
         """Send the review count to the internal followers, the users whose open
@@ -391,7 +390,7 @@ class MailThreadReviewMixin(models.AbstractModel):
             values = {"unreviewedMessageCount": thread.unreviewed_message_count}
             users = thread.sudo().message_partner_ids.user_ids.filtered(lambda u: u._is_internal())
             for user in users:
-                Store(bus_channel=user).add(thread, values, as_thread=True).bus_send()
+                Store(bus_channel=user).add(thread, values, as_thread=True)
 
     def action_view_external_messages(self):
         action = {
@@ -461,7 +460,7 @@ class MailThreadReviewMixin(models.AbstractModel):
         # Send notifications for each record with new messages
         for record, new_messages in messages_by_record.items():
             try:
-                base_url = self.env["ir.config_parameter"].sudo().get_param("web.base.url")
+                base_url = self.env["ir.config_parameter"].sudo().get_str("web.base.url")
                 record_url = f"{base_url}/web#id={record.id}&model={record._name}&view_type=form"
 
                 # Get display name and res_name (subject of the service) if available

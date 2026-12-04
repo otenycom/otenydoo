@@ -1,8 +1,8 @@
 /** @odoo-module **/
 
-import { useEffect, useSubEnv } from "@odoo/owl";
 import { browser } from "@web/core/browser/browser";
 import { patch } from "@web/core/utils/patch";
+import { useLayoutEffect, useSubEnv } from "@web/owl2/utils";
 import { ListController } from "@web/views/list/list_controller";
 
 // Why this exists:
@@ -22,7 +22,7 @@ patch(ListController.prototype, {
         // After renders where column widths or loaded records changed, apply stored
         // column widths via requestAnimationFrame so they override the base
         // column-width hook's computed values before paint.
-        useEffect(
+        useLayoutEffect(
             () => {
                 if (this._storedColumnWidths) {
                     requestAnimationFrame(() => {
@@ -65,7 +65,7 @@ patch(ListController.prototype, {
         }
 
         // Read current column widths from the rendered <th> elements
-        const table = this.rootRef.el?.querySelector("table.o_list_table");
+        const table = this.rootRef()?.querySelector("table.o_list_table");
         if (table) {
             const headers = [...table.querySelectorAll("thead th[data-name]")];
             if (headers.length) {
@@ -124,7 +124,7 @@ patch(ListController.prototype, {
         if (!this._storedColumnWidths) {
             return;
         }
-        const table = this.rootRef.el?.querySelector("table.o_list_table");
+        const table = this.rootRef()?.querySelector("table.o_list_table");
         if (!table) {
             return;
         }

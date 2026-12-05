@@ -95,7 +95,8 @@ class RiverflowTransition(models.Model):
     workflow_id = fields.Many2one(
         "riverflow.workflow",
         string="Workflow",
-        help="Derived from the to-state, since the from-state is optional",
+        help="The workflow of the from-state; for a start transition, which has no from-state, "
+        "the workflow of the to-state",
         compute="_compute_workflow_id",
         store=True,
     )

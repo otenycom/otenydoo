@@ -315,7 +315,7 @@ Use `setUpClass` (runs once per class) instead of `setUp` (runs before every tes
 `oteny_audit` (`oteny_audit/models/base_patch.py:_should_skip_audit_logging`) skips automatic ORM write logging (`create`/`write`/`unlink`/`_flush`) whenever `odoo.modules.module.current_test` is truthy — across single-process runs, Odoo.sh, and `odoo_parallel_tests` workers — avoiding ~15–20% wasted audit-table inserts and `precommit.data` deepcopy overhead on non-audit tests. Automatic audit logging stays **enabled** in three cases:
 
 1. The running test class lives in `odoo.addons.oteny_audit.*`.
-2. The running test class declares `enable_audit_logging = True` (use this on cross-module audit test classes such as `TestTransitionAuditRemark`, `TestSalaryTimelineAudit`, `TestWilmaAuditIgnore`, `TestCloudFilestoreCacheAudit`).
+2. The running test class declares `enable_audit_logging = True` (use this on cross-module audit test classes such as `TestTransitionAuditRemark`, `TestSalaryTimelineAudit`, `TestWilmaAuditIgnore`, `TestCloudFilestoreCacheAudit`). A few large end-to-end classes set it too, so that the audit hooks stay under test on the business models' writes: `TestCuneusDeEmployeeLifecycle`, `TestCredentialServiceFollowsCredential`, `TestLogEntryCheckResults`, `TestBillingTftSegments` (5-Dec-2026).
 3. The call passes `oteny_audit_force=True` in `env.context` (useful for a single audit-checking method inside a large unrelated test class, e.g. `TestOtenyBot.test_activity_log_models_are_audit_ignored`).
 
 Note: tests that insert rows into `oteny.audit.log` directly via `env["oteny.audit.log"].create(...)` do not need any opt-in.

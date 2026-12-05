@@ -1,5 +1,7 @@
-from odoo.tests.common import TransactionCase
+from odoo.tests.common import BaseCase, TransactionCase
 from odoo.tests import tagged
+
+from odoo.addons.riverflow.models.riverflow_auto_add_service import _domain_cache_scope
 
 
 @tagged("post_install", "-at_install", "riverflow", "test_auto_add")
@@ -320,6 +322,27 @@ class TestAutoAddServiceDedup(TransactionCase):
         specs_after_archive = AutoAdd._get_active_rule_specs("res.partner")
         self.assertFalse(any(spec[0] == self.auto_add_rule.id for spec in specs_after_archive))
 
+    def test_compiled_domain_is_cached_unless_it_reads_the_caller(self):
+        """A field named company_id does not stop the cache; the variable does."""
+        AutoAdd = self.env["riverflow.auto.add.service"]
+
+        static = "[('company_id', '=', False), ('active', '=', True)]"
+        compiled = AutoAdd._get_compiled_domain("res.partner", static, "test rule")
+        self.assertIs(
+            AutoAdd._get_compiled_domain("res.partner", static, "test rule"),
+            compiled,
+            "a domain with only constants is compiled once",
+        )
+
+        per_caller = "[('company_id', '=', company_id)]"
+        compiled = AutoAdd._get_compiled_domain("res.partner", per_caller, "test rule")
+        self.assertIsNot(
+            AutoAdd._get_compiled_domain("res.partner", per_caller, "test rule")[1],
+            compiled[1],
+            "a domain that reads the caller's company is compiled on every call",
+        )
+        self.assertEqual(compiled[0], (("company_id", "=", self.env.company.id),))
+
     def test_batched_template_creation_builds_children_and_display_order(self):
         """_create_services_from_templates_batch clones multi-level trees and numbers display_order."""
         Service = self.env["riverflow.service"]
@@ -349,3 +372,29 @@ class TestAutoAddServiceDedup(TransactionCase):
             self.assertEqual(tree.mapped("display_order"), [0, 1, 2])
             self.assertEqual(tree[2].template_service_id, grandchild_tpl)
 
+
+@tagged("post_install", "-at_install", "riverflow", "test_auto_add")
+class TestDomainCacheScope(BaseCase):
+    """How long a compiled auto-add domain stays valid, read from its variables."""
+
+    def test_scope_follows_variable_names_not_text(self):
+        cases = {
+            # Field names and other constants never depend on the caller.
+            "[('company_id', '=', 1), ('user_id', '!=', False)]": "",
+            "[('name', '=', 'time.strftime and datetime.datetime')]": "",
+            "[('state_id', '=', ref('base.main_company').id)]": "",
+            # Today's date is the same for every caller until midnight.
+            "[('end_date', '>=', datetime.date.today().isoformat())]": "day",
+            "[('end_date', '>=', datetime.date.today() - datetime.timedelta(days=7))]": "day",
+            # The user, the company and the time of day depend on the caller.
+            "[('company_id', '=', company_id)]": None,
+            "[('company_id', 'in', company_ids)]": None,
+            "[('user_id', '=', user.id)]": None,
+            "[('date', '=', time.strftime('%Y-%m-%d'))]": None,
+            "[('write_date', '<', datetime.datetime.now())]": None,
+            # Not a valid expression: left to the evaluation, which reports it.
+            "[('name', '=', ": None,
+            "": None,
+        }
+        for domain_str, expected in cases.items():
+            self.assertEqual(_domain_cache_scope(domain_str), expected, domain_str)

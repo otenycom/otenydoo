@@ -2,6 +2,8 @@ from odoo import api, fields, models, tools
 from odoo.fields import Domain
 from odoo.tools.misc import clean_context
 from odoo.tools.safe_eval import safe_eval
+import ast
+import functools
 import logging
 from odoo.exceptions import ValidationError
 
@@ -9,16 +11,46 @@ from odoo.exceptions import ValidationError
 _logger = logging.getLogger(__name__)
 
 
-# Tokens inside a domain expression string that depend on the current user,
-# company, or wall-clock time-of-day and therefore cannot be cached across calls
-# in the registry-level ormcache.
-_UNCACHEABLE_DOMAIN_MARKERS = (
-    "user",
-    "company_id",
-    "company_ids",
-    "time.",
-    "datetime.datetime",
-)
+# Variables of _eval_context() whose value is the same for every user and
+# company, so a domain that reads no other variable can be compiled once and
+# kept in the registry-level ormcache. `datetime` is safe per calendar day,
+# and only through the attributes below (datetime.datetime.now() is not).
+_CACHEABLE_DOMAIN_NAMES = frozenset({"ref", "datetime"})
+_DAY_STABLE_DATETIME_ATTRS = frozenset({"date", "timedelta"})
+
+
+@functools.lru_cache(maxsize=1024)
+def _domain_cache_scope(domain_str):
+    """How long the compiled form of a domain expression string stays valid.
+
+    Returns ``""`` (until a rule or named domain changes), ``"day"`` (it reads
+    today's date) or ``None`` (it reads the user, the company or the time of
+    day, so it is compiled on every call).
+
+    The decision reads the variable names of the parsed expression, never the
+    text: the field name in ``('company_id', '=', 1)`` is a constant, and only
+    the variable in ``('company_id', '=', company_id)`` depends on the caller.
+    """
+    try:
+        tree = ast.parse((domain_str or "").strip(), mode="eval")
+    except (SyntaxError, ValueError):
+        return None
+    nodes = list(ast.walk(tree))
+    names = [node.id for node in nodes if isinstance(node, ast.Name)]
+    if not _CACHEABLE_DOMAIN_NAMES.issuperset(names):
+        return None
+    datetime_uses = names.count("datetime")
+    if not datetime_uses:
+        return ""
+    day_stable_uses = sum(
+        1
+        for node in nodes
+        if isinstance(node, ast.Attribute)
+        and isinstance(node.value, ast.Name)
+        and node.value.id == "datetime"
+        and node.attr in _DAY_STABLE_DATETIME_ATTRS
+    )
+    return "day" if day_stable_uses == datetime_uses else None
 
 
 class AutoAddService(models.Model):
@@ -395,14 +427,12 @@ class AutoAddService(models.Model):
     @api.model
     def _get_compiled_domain(self, model_name, domain_str, rule_name, eval_context=None):
         """Return ``(tokens, eval_fn, mentions_active)`` using ormcache when safe."""
-        cacheable = bool(domain_str) and not any(
-            marker in domain_str for marker in _UNCACHEABLE_DOMAIN_MARKERS
-        )
+        cache_scope = _domain_cache_scope(domain_str)
         try:
-            if cacheable:
+            if cache_scope is not None:
                 today_key = (
                     tools.safe_eval.datetime.date.today().isoformat()
-                    if "datetime" in domain_str
+                    if cache_scope == "day"
                     else ""
                 )
                 return self._compile_cached_domain(model_name, domain_str, today_key)
@@ -489,9 +519,7 @@ class AutoAddService(models.Model):
         for _rule_id, rule_name, _template_id, domain_str in rule_specs:
             if domain_str in domain_matching_ids:
                 continue
-            if eval_context is None and any(
-                marker in (domain_str or "") for marker in _UNCACHEABLE_DOMAIN_MARKERS
-            ):
+            if eval_context is None and _domain_cache_scope(domain_str) is None:
                 eval_context = self._eval_context()
             tokens, eval_fn, mentions_active = self._get_compiled_domain(
                 model, domain_str, rule_name, eval_context=eval_context

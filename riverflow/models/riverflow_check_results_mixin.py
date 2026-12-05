@@ -40,7 +40,9 @@ class CheckResultsMixin(models.AbstractModel):
             index = getattr(result, index_field).id
             existing_indexed.setdefault(index, []).append(result)
 
-        to_keep = self.env["riverflow.check.result"]
+        # Ids, not a recordset: `to_keep |= result` builds a new recordset per
+        # match, which is quadratic in the number of check results.
+        to_keep_ids = set()
         to_create = []
 
         for new_result in new_check_results:
@@ -55,7 +57,7 @@ class CheckResultsMixin(models.AbstractModel):
                 )
 
             if matching_result:
-                to_keep |= matching_result
+                to_keep_ids.add(matching_result.id)
             else:
                 to_create.append(new_result)
 
@@ -63,7 +65,9 @@ class CheckResultsMixin(models.AbstractModel):
 
         # Retire, never unlink: this runs inside a compute, and unlink() would
         # run every pending compute and clear the cache (riverflow.tombstone.mixin).
-        to_retire = existing_check_results - to_keep
+        to_retire = existing_check_results.browse(
+            [r.id for r in existing_check_results if r.id not in to_keep_ids]
+        )
         to_retire._retire()
 
     def base_check_results(self):

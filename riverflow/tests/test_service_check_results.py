@@ -45,6 +45,24 @@ class TestServiceCheckResults(TransactionCase):
             patch.object(Service, "_get_service_check_results", results_for),
         ]
 
+    def test_sync_keeps_the_equal_result_creates_the_new_and_retires_the_rest(self):
+        CheckResult = self.env["riverflow.check.result"]
+        base = {"check_type": self.check_type, "severity": "warning", "service_id": self.service.id}
+        kept = CheckResult.create(dict(base, name="Still due"))
+        gone = CheckResult.create(dict(base, name="No longer due"))
+
+        self.service._sync_check_results(
+            kept | gone,
+            [dict(base, name="Still due"), dict(base, name="Newly due")],
+            index_field="service_id",
+        )
+
+        self.assertFalse(kept.to_be_deleted, "the equal result is kept, not recreated")
+        self.assertTrue(gone.to_be_deleted)
+        live = CheckResult.search([("service_id", "=", self.service.id)])
+        self.assertEqual(sorted(live.mapped("name")), ["Newly due", "Still due"])
+        self.assertIn(kept, live)
+
     def test_a_result_follows_the_producer_and_routes_to_the_radar_row(self):
         note = {"check_type": self.check_type, "severity": "warning", "name": "A note"}
         patches = self._producer([note])

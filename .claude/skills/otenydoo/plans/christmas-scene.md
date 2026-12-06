@@ -1,7 +1,8 @@
 # The Christmas scene on the home screen (oteny_home)
 
 Status: built; merged into radar `dev` (`3338b2e`) and otenydoo `main`
-(`fcf2479`) on 6-Dec-2026, with `oteny_home` 19.0.1.123. Asked by Ries on
+(`fcf2479`) on 6-Dec-2026; on production since 6-Dec-2026 (radar `main`
+`c912876`, `oteny_home` 19.0.1.124, `crewradar` 19.0.14.9). Asked by Ries on
 6-Dec-2026, the second Sunday of Advent.
 The approved prototype is the artifact "Christmas Scene Prototype"
 (https://claude.ai/artifact/9bQBJByQm8NTJhzaSWTZAn).

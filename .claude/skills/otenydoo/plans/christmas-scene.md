@@ -1,8 +1,8 @@
 # The Christmas scene on the home screen (oteny_home)
 
-Status: built, not committed. Branch `feat/christmas-scene` in
-`~/oteny/otenydoo` and in `~/oteny/radar`. Asked by Ries on 6-Dec-2026, the
-second Sunday of Advent.
+Status: built; merged into radar `dev` (`3338b2e`) and otenydoo `main`
+(`fcf2479`) on 6-Dec-2026, with `oteny_home` 19.0.1.123. Asked by Ries on
+6-Dec-2026, the second Sunday of Advent.
 The approved prototype is the artifact "Christmas Scene Prototype"
 (https://claude.ai/artifact/9bQBJByQm8NTJhzaSWTZAn).
 

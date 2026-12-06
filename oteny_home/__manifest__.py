@@ -1,6 +1,6 @@
 {
     "name": "Oteny Home Screen",
-    "version": "19.0.1.122",
+    "version": "19.0.1.123",
     "summary": "A start screen with every app as an icon, for Odoo Community.",
     "description": """
 Odoo Community opens the first app after login and lists the apps only in a
@@ -11,6 +11,12 @@ top bar opens it. The order is the same for every user: the apps of the system
 parameter oteny_home.first_apps first (menu xmlids, comma-separated), then the
 other apps by name; the apps of oteny_home.hidden_apps are not shown. A value
 with an entry that names no app cannot be saved.
+
+From the first Sunday of Advent to Epiphany the home screen can show a
+Christmas scene: a painted crib along its bottom edge that follows the Advent
+calendar, the Advent candles and falling snow. The system parameter
+oteny_home.christmas_scene turns it on (off by default); each user can turn it
+off for their own account with the switch in the corner of the home screen.
 """,
     "author": "Oteny",
     "website": "https://oteny.com",

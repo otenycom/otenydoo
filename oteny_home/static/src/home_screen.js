@@ -1,10 +1,13 @@
 import { Component, onMounted, useRef, useState } from "@odoo/owl";
 import { _t } from "@web/core/l10n/translation";
 import { registry } from "@web/core/registry";
+import { user } from "@web/core/user";
 import { useBus, useService } from "@web/core/utils/hooks";
 import { session } from "@web/session";
 import { standardActionServiceProps } from "@web/webclient/actions/action_service";
 import { computeAppsAndMenuItems } from "@web/webclient/menus/menu_helpers";
+import { ChristmasScene } from "./christmas/christmas_scene";
+import { christmasSeason } from "./christmas/christmas_season";
 
 /**
  * The apps in the order of the home screen: the apps of ``first_apps`` in that
@@ -25,16 +28,21 @@ export function orderApps(apps, { first_apps = [], hidden_apps = [] } = {}) {
 /**
  * The start screen: every app the user can open, as an icon with its name.
  * The search box filters the apps by name; Enter opens the first match.
+ * From the first Sunday of Advent to Epiphany it shows the Christmas scene,
+ * when the system parameter oteny_home.christmas_scene is on and the user has
+ * not turned the scene off (res.users.settings.show_christmas_scene).
  */
 export class HomeScreen extends Component {
     static template = "oteny_home.HomeScreen";
+    static components = { ChristmasScene };
     static props = { ...standardActionServiceProps };
     static path = "home";
     static displayName = _t("Home");
 
     setup() {
         this.menuService = useService("menu");
-        this.state = useState({ search: "" });
+        this.christmasSeason = session.oteny_home?.christmas_scene ? christmasSeason(new Date()) : null;
+        this.state = useState({ search: "", christmasScene: user.settings.show_christmas_scene !== false });
         this.searchRef = useRef("search");
         useBus(this.env.bus, "MENUS:APP-CHANGED", () => this.render());
         onMounted(() => {
@@ -56,6 +64,11 @@ export class HomeScreen extends Component {
 
     openApp(app) {
         return this.menuService.selectMenu(app);
+    }
+
+    toggleChristmasScene() {
+        this.state.christmasScene = !this.state.christmasScene;
+        return user.setUserSettings("show_christmas_scene", this.state.christmasScene);
     }
 
     onSearchKeydown(ev) {

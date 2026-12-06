@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+
+    <t t-name="oteny_home.ChristmasScene">
+        <div class="o_oteny_home_christmas" t-att-class="{ o_oteny_home_christmas_off: !props.shown }">
+            <div class="o_oteny_home_christmas_scene" aria-hidden="true">
+                <svg t-ref="layer1" class="o_oteny_home_christmas_layer" viewBox="0 0 1200 320" preserveAspectRatio="xMidYMax slice"/>
+                <svg t-ref="layer2" class="o_oteny_home_christmas_layer o_oteny_home_christmas_live" viewBox="0 0 1200 320" preserveAspectRatio="xMidYMax slice"/>
+                <svg t-ref="layer3" class="o_oteny_home_christmas_layer" viewBox="0 0 1200 320" preserveAspectRatio="xMidYMax slice"/>
+                <svg t-ref="layer4" class="o_oteny_home_christmas_layer o_oteny_home_christmas_live" viewBox="0 0 1200 320" preserveAspectRatio="xMidYMax slice"/>
+                <svg t-ref="layer5" class="o_oteny_home_christmas_layer" viewBox="0 0 1200 320" preserveAspectRatio="xMidYMax slice"/>
+                <svg t-ref="candles" class="o_oteny_home_christmas_candles" viewBox="0 0 240 170"/>
+            </div>
+            <canvas t-ref="snow" class="o_oteny_home_christmas_snow" aria-hidden="true"/>
+            <button type="button" class="o_oteny_home_christmas_switch" role="switch"
+                t-att-aria-checked="props.shown ? 'true' : 'false'" t-att-title="switchTitle"
+                t-on-click="() => this.props.onToggle()">
+                <svg class="o_oteny_home_christmas_star" viewBox="-12 -12 24 24" aria-hidden="true">
+                    <path d="M0-11 1.8-1.8 11 0 1.8 1.8 0 11-1.8 1.8-11 0-1.8-1.8z"/>
+                </svg>
+                <span class="o_oteny_home_christmas_label">Christmas scene</span>
+                <span class="o_oteny_home_christmas_toggle"/>
+            </button>
+        </div>
+    </t>
+
+</templates>

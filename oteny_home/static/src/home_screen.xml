@@ -3,6 +3,10 @@
 
     <t t-name="oteny_home.HomeScreen">
         <div class="o_oteny_home h-100 overflow-auto">
+            <div class="o_oteny_home_page position-relative"
+                t-att-class="{ o_oteny_home_page_christmas: christmasSeason and state.christmasScene }">
+            <ChristmasScene t-if="christmasSeason" season="christmasSeason" shown="state.christmasScene"
+                onToggle.bind="toggleChristmasScene"/>
             <div class="container py-4 py-md-5">
                 <div class="o_oteny_home_search position-relative mx-auto mb-4 mb-md-5">
                     <i class="fa fa-search position-absolute top-50 translate-middle-y" aria-hidden="true"/>
@@ -27,6 +31,7 @@
                     </div>
                 </div>
                 <div t-else="" class="o_oteny_home_no_result text-center text-muted mt-5">No app matches your search.</div>
+            </div>
             </div>
         </div>
     </t>

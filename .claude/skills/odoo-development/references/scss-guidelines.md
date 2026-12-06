@@ -282,3 +282,11 @@ With the browser console warning: `Could not get content for base/static/src/scs
 3. **SQL cleanup**: `DELETE FROM ir_attachment WHERE name LIKE 'web.assets%' AND file_size < 1000 AND name LIKE '%.css';`
 
 This is an Odoo framework quirk, not a custom module bug.
+
+## Troubleshooting: "Incompatible units" Stops the Whole Bundle
+
+Odoo's Sass compiler computes `max()` and `min()` itself and stops the whole
+bundle on mixed units: every page shows the "Style error" above, and the server
+log says `Internal Error: Incompatible units: 'px' and 'vw'`. Write
+`unquote("max(12px, 1.4vw)")`, so the value reaches the browser as plain CSS.
+`clamp()` passes through. Seen 6-Dec-2026 in `oteny_home`.

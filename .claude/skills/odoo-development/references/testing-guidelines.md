@@ -946,6 +946,18 @@ cd <business-repo> && ~/odoo/venv/bin/python3 ~/odoo/odoo19/odoo-bin --stop-afte
 
 **Layout and phone tests** (learned 24-Oct-2026): a layout test mounts the web client (`mountWebClient()`, then `getService("action").doAction(...)`), because `mountView` puts the form outside `.o_action_manager`, where the action rules do not apply. Fix the screen size with `patchWithCleanup(utils, { getSize: () => SIZES.XL })` from `@web/core/ui/ui_service`, and compare `queryRect` edges. The fixture turns CSS transitions off, so a rect is final at once. A file tagged `mobile` runs only at a phone viewport: one file with `/web:MobileWebSuite.test_unit_mobile[@<module>/<file>]`; radar runs every suite in `TestHootSuitesMobile`. A click on a button focuses it, and the browser scrolls the button into view. A test of a scroll position sets that position after the clicks that come before the step under test, or the test passes without the fix.
 
+**Dates and user settings** (learned 6-Dec-2026, `oteny_home`):
+
+- HOOT's mocked `Date` fills the missing parts of `new Date(y, m, d)` from its
+  clock, elapsed milliseconds included. Build calendar dates from all seven parts
+  (`new Date(y, m, d, 0, 0, 0, 0)`), in the code under test too: two midnights
+  built a moment apart differ by a millisecond, and a `<` between them fails.
+- To change a user setting in a HOOT test, patch the `settings` getter of `user`
+  (`patchWithCleanup(user, { get settings() { return {...}; } })`). Do not
+  rebuild the user from a copy of the session (`_makeUser({ ...session })`):
+  the copy loses fields, and the web client stops rendering with an Owl
+  lifecycle error and no cause in the log.
+
 **Running in the browser**: open the Hoot runner at `http://localhost:8069/web/tests` (login required). The runner UI lists suites by module/file and supports filtering to a single suite or test; failures report per-assertion diffs in the browser console and page. Test files are only served from the `web.assets_unit_tests` bundle — they are never part of the production asset bundles.
 
 ## Browser Testing

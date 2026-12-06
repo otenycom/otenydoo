@@ -58,7 +58,11 @@ them in the session info). A business module that depends on it sets both in
 its own data. A hidden app stays reachable by its address. A value with an entry
 that is not the full xmlid of a top-level menu cannot be saved
 (`models/ir_config_parameter.py`): such an entry would do nothing, and the app
-would stay without a word.
+would stay without a word. From the first Sunday of Advent to Epiphany the home
+screen can show a Christmas scene (system parameter
+`oteny_home.christmas_scene`, off by default; a switch per user,
+`res.users.settings.show_christmas_scene`); design, build and tests:
+[plans/christmas-scene.md](plans/christmas-scene.md).
 
 `oteny_color_scheme` — light and dark mode for Odoo Community: a Theme
 preference per user (System, Light, Dark) and our own dark colours in

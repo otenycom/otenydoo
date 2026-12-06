@@ -1,0 +1,38 @@
+// Dark mode: the same Christmas scene at night (christmas_scene.scss). Deep blue
+// hills under moonlit snow, stars on the snow canvas (--OtenyChristmas-night),
+// and the windows of the town and the stable lantern at full light.
+.o_oteny_home_christmas {
+    --OtenyChristmas-night: 1;
+    --OtenyChristmas-horizon: #14294a;
+    --OtenyChristmas-horizonA: 0.5;
+    --OtenyChristmas-farTop: #1f3346;
+    --OtenyChristmas-farLow: #2c4559;
+    --OtenyChristmas-farCap: #7f97ab;
+    --OtenyChristmas-far2Top: #263d50;
+    --OtenyChristmas-far2Low: #34506a;
+    --OtenyChristmas-haze: #3d5a78;
+    --OtenyChristmas-hazeA: 0.25;
+    --OtenyChristmas-snowTop: #8fa6b8;
+    --OtenyChristmas-snowLow: #4f677a;
+    --OtenyChristmas-snowFTop: #9bb2c3;
+    --OtenyChristmas-snowFLow: #6b8497;
+    --OtenyChristmas-capS: #c5d5e1;
+    --OtenyChristmas-capShade: #7e95a8;
+    --OtenyChristmas-trail: #5e7689;
+    --OtenyChristmas-shadow: rgba(0, 0, 0, 0.38);
+    --OtenyChristmas-wallLit: #454a5a;
+    --OtenyChristmas-wallShade: #30333f;
+    --OtenyChristmas-win: #ffcd6b;
+    --OtenyChristmas-winGlow: 1;
+    --OtenyChristmas-stoneEdge: #5b5e66;
+    --OtenyChristmas-inTop: #2c241d;
+    --OtenyChristmas-inLow: #18130f;
+    --OtenyChristmas-roofIn: #1c140e;
+    --OtenyChristmas-winSkyTop: #0b1733;
+    --OtenyChristmas-winSkyLow: #1d3260;
+    --OtenyChristmas-lanternA: 1;
+    --OtenyChristmas-starEdge: transparent;
+    --OtenyChristmas-switch-bg: rgba(20, 24, 28, 0.55);
+    --OtenyChristmas-switch-border: rgba(255, 255, 255, 0.12);
+    --OtenyChristmas-switch-color: #e3ecee;
+}

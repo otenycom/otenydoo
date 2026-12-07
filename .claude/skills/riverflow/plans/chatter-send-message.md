@@ -13,9 +13,10 @@ Basecamp:
 [BC 10487142172](https://3.basecamp.com/5527227/buckets/38887735/todos/10487142172)
 (the messages that reached no one, training first). Fix built on 10-Nov-2026 in otenydoo
 `main`: a follow-up to an e-mail that the writer sent (§ 10). Follow-up built on
-7-Dec-2026 in otenydoo `main` (verified on `cr-test` and `crmain`) after Ries
-interviewed Kajal Raghoe (Operations NL): **Forward** with full e-mail history, **Reply
-All** label, and the full signature on every reply and forward (§ 11); test to-do
+7-Dec-2026 in otenydoo `main` (`d8f497a`, `riverflow` `19.0.1.1497`; on production since
+7-Dec-2026) after Ries interviewed Kajal Raghoe (Operations NL): **Forward** with full
+e-mail history, **Reply All** label, and the full signature on every reply and forward
+(§ 11); test to-do
 [BC 10581384791](https://3.basecamp.com/5527227/buckets/38887735/todos/10581384791).*
 
 ## 1. Why

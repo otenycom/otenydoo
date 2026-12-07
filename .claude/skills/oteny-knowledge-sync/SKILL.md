@@ -143,6 +143,7 @@ Fenced code blocks with the `mermaid` language tag are rendered as interactive S
 - **Server side**: `OdooHTMLRenderer.block_code()` in `markdown_utils.py` emits `<pre class="mermaid">` instead of a plain `<pre>` when `info == "mermaid"`
 - **Client side**: a business's `mermaid_viewer_patch.js` patches `HtmlViewer.processReadonlyContent` to detect `pre.mermaid` elements and call `mermaid.run()` on them
 - **Lazy loading**: mermaid.js (v11) is loaded from jsDelivr CDN only when an article actually contains mermaid blocks — no npm/pip dependency
+- **Sequence diagram syntax**: Avoid semicolons (`;`) and arrow tokens (`->`) inside `sequenceDiagram` message text; Mermaid splits statements on `;` and breaks rendering with `Syntax error in text`.
 
 Authors can use `` ```mermaid `` blocks in skill files for flowcharts, sequence diagrams, state diagrams, etc. These show as raw code in markdown editors but render as diagrams in Odoo Knowledge.
 

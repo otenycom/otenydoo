@@ -45,9 +45,9 @@ test("Send Email takes the place of Send message by the thread's e-mail mode", a
     await contains(".o-mail-Chatter-logNote");
 });
 
-test("Reply shows on an e-mail that went out and replies to it", async () => {
-    // Plan § 10: as Reply All on a sent e-mail in a mail program. The server lists the
-    // e-mails that went out to an outside contact in riverflowSentEmailIds.
+test("Reply All and Forward show inline on an e-mail that went out and call their actions", async () => {
+    // Plan § 10 & § 11: Reply All and Forward show inline on incoming and sent outside e-mails,
+    // while Odoo's built-in reply-all and forward stay hidden on send_email threads.
     const pyEnv = await startServer();
     // An e-mail body renders in a shadow root, so the messages are found by their author.
     const partnerId = pyEnv["res.partner"].create({ name: "Client Contact" });
@@ -73,6 +73,10 @@ test("Reply shows on an e-mail that went out and replies to it", async () => {
         asyncStep(`reply ${args[1]}`);
         return { type: "ir.actions.act_window_close" };
     });
+    onRpc("res.partner", "action_riverflow_forward", ({ args }) => {
+        asyncStep(`forward ${args[1]}`);
+        return { type: "ir.actions.act_window_close" };
+    });
     await start();
     await openFormView("res.partner", partnerId);
     await contains(".o-mail-Message", { count: 2 });
@@ -84,8 +88,12 @@ test("Reply shows on an e-mail that went out and replies to it", async () => {
         riverflowEmailMode: "send_email",
         riverflowSentEmailIds: [sentId],
     });
-    await contains(".o-mail-Message:contains('Order Writer') [title='Reply']");
-    await contains(".o-mail-Message:contains('Colleague Writer') [title='Reply']", { count: 0 });
-    await click(".o-mail-Message:contains('Order Writer') [title='Reply']");
+    await contains(".o-mail-Message:contains('Order Writer') [title='Reply All']");
+    await contains(".o-mail-Message:contains('Order Writer') [title='Forward']");
+    await contains(".o-mail-Message:contains('Colleague Writer') [title='Reply All']", { count: 0 });
+    await contains(".o-mail-Message:contains('Colleague Writer') [title='Forward']", { count: 0 });
+    await click(".o-mail-Message:contains('Order Writer') [title='Reply All']");
     await waitForSteps([`reply ${sentId}`]);
+    await click(".o-mail-Message:contains('Order Writer') [title='Forward']");
+    await waitForSteps([`forward ${sentId}`]);
 });

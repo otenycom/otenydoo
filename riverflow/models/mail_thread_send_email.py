@@ -1,10 +1,21 @@
-from odoo import _, models
+from odoo import _, fields, models
 from odoo.exceptions import UserError
 
 # The modes of the chatter's e-mail button (plan riverflow/plans/chatter-send-message.md).
 # False: Odoo's own Send message stays (an invoice, decision 10).
 EMAIL_MODE_SEND_EMAIL = "send_email"  # Send Email replaces Send message (§ 5)
 EMAIL_MODE_NOTE_ONLY = "note_only"  # no e-mail button, only Log note (a document record, decision 9)
+
+
+class MailMessage(models.Model):
+    _inherit = "mail.message"
+
+    is_riverflow_forward = fields.Boolean(
+        string="Forwarded One-Off",
+        default=False,
+        help="Set on a one-off Forward sent from the chatter, so it stays out of the "
+        "Send Email fallback and is not nested into a later Forward.",
+    )
 
 
 class MailThread(models.AbstractModel):
@@ -19,6 +30,9 @@ class MailThread(models.AbstractModel):
     """
 
     _inherit = "mail.thread"
+
+    def _get_message_create_valid_field_names(self):
+        return super()._get_message_create_valid_field_names() | {"is_riverflow_forward"}
 
     def _riverflow_chatter_email_mode(self):
         """Which e-mail button the chatter of this record shows; see the EMAIL_MODE_* values."""
@@ -56,13 +70,13 @@ class MailThread(models.AbstractModel):
         if transitions:
             return self._riverflow_email_choice_action(transitions)
 
-        sent = self._riverflow_sent_emails()
+        sent = self._riverflow_sent_emails().filtered(lambda m: not m.is_riverflow_forward)
         if sent:
             return self._riverflow_reply_action(sent[-1])
         return self._riverflow_email_service_action()
 
     def action_riverflow_reply(self, message_id):
-        """The Reply action on an incoming e-mail, or on an e-mail that went out, in the
+        """The Reply All action on an incoming e-mail, or on an e-mail that went out, in the
         chatter."""
         self.ensure_one()
         repliable = self._riverflow_incoming_emails() | self._riverflow_sent_emails()
@@ -70,6 +84,16 @@ class MailThread(models.AbstractModel):
         if not message:
             raise UserError(_("This message is not an e-mail of this record."))
         return self._riverflow_reply_action(message)
+
+    def action_riverflow_forward(self, message_id):
+        """The Forward action on an incoming e-mail, or on an e-mail that went out, in the
+        chatter."""
+        self.ensure_one()
+        forwardable = self._riverflow_incoming_emails() | self._riverflow_sent_emails()
+        message = forwardable.filtered(lambda m: m.id == message_id)
+        if not message:
+            raise UserError(_("This message is not an e-mail of this record."))
+        return self._riverflow_forward_action(message)
 
     def _riverflow_incoming_emails(self):
         """The e-mails from outside senders on this record, oldest first.
@@ -198,13 +222,27 @@ class MailThread(models.AbstractModel):
 
     def _riverflow_reply_action(self, message):
         reply = self.env["riverflow.mail.reply.wizard"].create(
-            {"res_model": self._name, "res_id": self.id, "parent_message_id": message.id}
+            {"res_model": self._name, "res_id": self.id, "parent_message_id": message.id, "mode": "reply"}
         )
         return {
             "type": "ir.actions.act_window",
-            "name": _("Reply"),
+            "name": _("Reply All"),
             "res_model": "riverflow.mail.reply.wizard",
             "res_id": reply.id,
+            "view_mode": "form",
+            "views": [(False, "form")],
+            "target": "new",
+        }
+
+    def _riverflow_forward_action(self, message):
+        forward = self.env["riverflow.mail.reply.wizard"].create(
+            {"res_model": self._name, "res_id": self.id, "parent_message_id": message.id, "mode": "forward"}
+        )
+        return {
+            "type": "ir.actions.act_window",
+            "name": _("Forward"),
+            "res_model": "riverflow.mail.reply.wizard",
+            "res_id": forward.id,
             "view_mode": "form",
             "views": [(False, "form")],
             "target": "new",

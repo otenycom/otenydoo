@@ -44,6 +44,7 @@ patch(Chatter.prototype, {
         if (res.inChatter) {
             Object.assign(res.inChatter, {
                 riverflowReply: (messageId) => this.onRiverflowReply(messageId),
+                riverflowForward: (messageId) => this.onRiverflowForward(messageId),
             });
         }
         return res;
@@ -69,6 +70,10 @@ patch(Chatter.prototype, {
         await this.riverflowRunEmailAction("action_riverflow_reply", [messageId]);
     },
 
+    async onRiverflowForward(messageId) {
+        await this.riverflowRunEmailAction("action_riverflow_forward", [messageId]);
+    },
+
     async riverflowRunEmailAction(method, args) {
         const thread = this.state.thread;
         if (!thread.id) {
@@ -91,8 +96,8 @@ patch(Chatter.prototype, {
 });
 
 /**
- * Reply on an incoming e-mail (§ 5 B) or on an e-mail that went out (§ 10, as Reply All on a
- * sent e-mail), where the record uses Send Email.
+ * Reply All on an incoming e-mail (§ 5 B) or on an e-mail that went out (§ 10), where the
+ * record uses Send Email.
  */
 registerMessageAction("riverflow-reply", {
     condition: ({ message, thread, owner }) =>
@@ -102,9 +107,26 @@ registerMessageAction("riverflow-reply", {
             message.id
         ),
     icon: "fa fa-reply",
-    name: _t("Reply"),
+    name: _t("Reply All"),
     onSelected: ({ message, owner }) => owner.env.inChatter.riverflowReply(message.id),
     sequence: 15,
+});
+
+/**
+ * One-off Forward on an incoming e-mail or on an e-mail that went out (§ 11), inline next to
+ * Reply All (Q13, Ries, 7-Dec-2026).
+ */
+registerMessageAction("riverflow-forward", {
+    condition: ({ message, thread, owner }) =>
+        Boolean(owner.env.inChatter?.riverflowForward) &&
+        thread?.riverflowEmailMode === "send_email" &&
+        [...(thread.riverflowIncomingEmailIds || []), ...(thread.riverflowSentEmailIds || [])].includes(
+            message.id
+        ),
+    icon: "fa fa-share",
+    name: _t("Forward"),
+    onSelected: ({ message, owner }) => owner.env.inChatter.riverflowForward(message.id),
+    sequence: 20,
 });
 
 /**

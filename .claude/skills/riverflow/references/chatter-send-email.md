@@ -1,7 +1,8 @@
 # Send Email in the chatter
 
 *User guide and technical reference. Built 8 and 9-Nov-2026, merged on 9-Nov-2026 (otenydoo
-`main` `f71c1f1`, radar `dev` `8388b91e3`). Design and decisions: plan
+`main` `f71c1f1`, radar `dev` `8388b91e3`); Reply All label, signature on every reply and
+forward, and one-off Forward with full history added 7-Dec-2026. Design and decisions: plan
 [chatter-send-message.md](../plans/chatter-send-message.md).*
 
 ## For users
@@ -15,16 +16,25 @@ out and what came back.
 - **No e-mail came in yet.** Send Email opens the e-mail transition of the current state
   (for example Resend or Request Appointment). With two or more, a small screen lets you
   choose. When the state has no e-mail transition but an e-mail already went out from the
-  record, Send Email opens the reply screen on the last e-mail that went out, as Reply All
-  on a sent e-mail does: "To" holds its recipients, the subject is "Re: …", and the reply
+  record, Send Email opens the **Reply All** screen on the last e-mail that went out (one-off
+  forwards are skipped): "To" holds its recipients, the subject is "Re: …", and the reply
   stays in the same conversation. Only when no e-mail went out yet does Send Email open the
   e-mail screen of a new Send Email service under the record. The service is made only when
   you press Send; Cancel leaves nothing behind.
-- **An e-mail came in.** Send Email, or the Reply arrow on that e-mail, opens the reply
-  screen: "To" holds the sender and the known outside recipients, the subject is "Re: …".
-  The Reply arrow also shows on an e-mail that went out to an outside contact.
-  The reply marks the incoming e-mails up to that one as reviewed. A reply is not a
-  transition: the state and the deadline stay.
+- **Reply All on an e-mail.** Send Email (when an e-mail came in), or the inline **Reply
+  All** arrow on any incoming or sent outside e-mail, opens the Reply All screen: "To" holds
+  the sender and the known outside recipients, the subject is "Re: …", and the editor starts
+  with your personal signature plus the responsible team's name and phone number. The reply
+  marks the incoming e-mails up to that one as reviewed. A reply is not a transition: the
+  state and the deadline stay.
+- **Forward an e-mail (one-off).** The inline **Forward** arrow next to **Reply All** opens
+  the Forward screen: "To" starts empty, the subject is "Fwd: …", the editor starts with
+  your signature and team details followed by the full public e-mail history up to that
+  e-mail (newest first, without internal Log notes or duplicate nested quotes), and the real
+  file attachments from that history appear right below Subject as removable chips. A
+  forward goes only to the recipients in "To": existing followers do not receive it, the
+  forward recipients do not become followers, and unreviewed incoming e-mails stay
+  unreviewed.
 - **To a colleague:** write a Log note with an @mention.
 - A **credential** shows only Log note. An **invoice** keeps Odoo's Send message.
 - The e-mail screen refuses a send to yourself alone and a recipient without an e-mail
@@ -45,26 +55,47 @@ out and what came back.
 - **The button:** `action_riverflow_send_email()`. The e-mail transitions are the form's
   transition buttons whose action has `sends_email` set, so the chatter follows the header's
   bot rules and hiding. One transition opens at once; more open
-  `riverflow.send.email.choice`. None: the reply screen on the newest of
-  `_riverflow_sent_emails()` (a Discussions message whose `partner_ids` hold a contact that
-  is not staff, `_riverflow_outside_contacts`), else `_riverflow_email_service_action()`.
+  `riverflow.send.email.choice`. None: the Reply All screen on the newest non-forward
+  message of `_riverflow_sent_emails()` (a Discussions message whose `partner_ids` hold a
+  contact that is not staff, `_riverflow_outside_contacts`, with
+  `is_riverflow_forward=False`), else `_riverflow_email_service_action()`.
 - **The Send Email service:** the transition `riverflow.trans_se_3` in the create mode of the
   transition wizard, with the action context of the Start transition `riverflow.trans_se_1`
   (crewradar sets the template Blank Email there). On a service the new service is a child
   service; on a contact it goes to `commercial_partner_id` (`_riverflow_email_service_defaults`).
   The team is the service's team, else the writer's home team; a writer without a home team
   chooses one on the screen.
-- **The reply screen:** `riverflow.mail.reply.wizard`; incoming e-mails are
-  `_riverflow_incoming_emails()` (message type email, created by the system user, author
-  not an internal user). Its "To" is the author, `partner_ids` and the known incoming To and
-  Cc, without staff and the writer, as Odoo's Reply All proposes them.
+- **The Reply All and Forward screen:** `riverflow.mail.reply.wizard` (`mode` `"reply"` or
+  `"forward"`, opened by `action_riverflow_reply` and `action_riverflow_forward`). Incoming
+  e-mails are `_riverflow_incoming_emails()` (message type email, created by the system user,
+  author not an internal user).
+  - *Signature:* `_riverflow_signature_html()` pre-fills `res.users.signature` plus the
+    record's `responsible_team_id` (else `env.user.home_team_id.partner_id`) name and phone
+    in `body` and posts with `email_add_signature=False`. `body_default` lets Reply All
+    refuse an unedited body with `"Write the reply first."`; Forward allows sending with no
+    extra note above the history.
+  - *Reply All:* "To" is the author, `partner_ids` and the known incoming To and Cc, without
+    staff and the writer. Posts with `mail_post_autofollow=True`, `parent_id`, and marks
+    incoming e-mails up to that message reviewed.
+  - *Forward:* "To" starts empty; `body` holds the signature plus all public incoming and
+    sent e-mails up to the clicked message newest-first (`_riverflow_forward_history`,
+    skipping earlier one-off forwards unless that forward itself was clicked, and stripping
+    nested reply quotes via `_strip_nested_quotes`); `attachment_ids` pre-fills non-inline
+    attachments from that history (`_riverflow_forward_attachments`, skipping images
+    referenced by `/web/image/<id>` in the message HTML). Posts one-off with
+    `notify_skip_followers=True`, `mail_post_autofollow=False`,
+    `mail_create_nosubscribe=True`, `mail_post_autofollow_author_skip=True`, and
+    `mail.message.is_riverflow_forward=True` (whitelisted in
+    `_get_message_create_valid_field_names`), without changing
+    `last_external_message_review_time`.
 - **Recipient checks:** `riverflow.mail.send.mixin` (`_riverflow_check_email_recipients`).
 - **Edited text on a team or deadline change:** `subject_last_rendered` and
   `body_last_rendered` on `riverflow.service.email.sender.wizard`; `onchange_supply_fields`
   keeps what differs from them (the text compared without markup).
-- **JS:** `static/src/components/chatter_send_email/` (the button, the Reply action, Reply
-  All and Forward hidden on a record with Send Email, Send message hidden while the thread
-  loads).
+- **JS:** `static/src/components/chatter_send_email/` (`Send Email`, inline `riverflow-reply`
+  as **Reply All** at sequence `15`, inline `riverflow-forward` as **Forward** at sequence
+  `20`, Odoo's `reply-all` and `forward` hidden on a record with Send Email or note-only,
+  Send message hidden while the thread loads).
 - **Tests:** `riverflow/tests/test_chatter_send_email.py`, hoot
   `riverflow/static/tests/chatter_send_email.test.js`, two tests in
   `rivercreds/tests/test_credential_wizard.py`.

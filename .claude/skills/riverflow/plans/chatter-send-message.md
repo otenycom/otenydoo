@@ -12,7 +12,11 @@ question is open. § 7 is the inventory of every kind of staff e-mail and its ho
 Basecamp:
 [BC 10487142172](https://3.basecamp.com/5527227/buckets/38887735/todos/10487142172)
 (the messages that reached no one, training first). Fix built on 10-Nov-2026 in otenydoo
-`main`: a follow-up to an e-mail that the writer sent (§ 10).*
+`main`: a follow-up to an e-mail that the writer sent (§ 10). Follow-up built on
+7-Dec-2026 in otenydoo `main` (verified on `cr-test` and `crmain`) after Ries
+interviewed Kajal Raghoe (Operations NL): **Forward** with full e-mail history, **Reply
+All** label, and the full signature on every reply and forward (§ 11); test to-do
+[BC 10581384791](https://3.basecamp.com/5527227/buckets/38887735/todos/10581384791).*
 
 ## 1. Why
 
@@ -469,3 +473,198 @@ e-mail in Sent addresses the original To and Cc, without the writer, with the su
 Shuttle (Saricam) is `kirstenmax@cuneuscrew.eu`, a Cuneus address, and V.O.F. Weijma Shipping
 (`Florisweijma@hotmail.com`) also got the order. The follow-up goes to the same people as
 the order.
+
+
+## 11. Follow-up: Forward, Reply All label, and signature on every reply and forward (7-Dec-2026, built)
+
+**The report and interview.** On 7-Dec-2026 Operations NL reported that **Reply All** and
+**Forward** were gone from the chatter (screenshot on a taxi service for Progresso, showing
+the incoming confirmation from ATS Taxi with `Send Email`, `Log note`, and our inline
+`Reply` arrow). Code and git history showed that `chatter_send_email_patch.js` hid Odoo's
+`reply-all` and `forward` on 9-Nov-2026 (§ 9) so every e-mail stays inside `riverflow`'s
+recipient rules; nothing in the 4-Dec-2026 release changed them. Ries interviewed Kajal
+Raghoe (Operations NL, 7-Dec-2026, 13:36) to check what Operations NL needs in daily work.
+
+**Interview summary and transcript (Dutch, 7-Dec-2026, 13:36):**
+
+- **Reply All without quoted thread, but always with signature.** Ries explained that people
+  in an ongoing thread already received the earlier e-mails, so a reply sends only the new
+  message. Kajal accepted that, on condition that every reply includes the staff signature
+  (*"Ja, maar we moeten wel onze handtekening erbij houden... Ja, bij iedere reply moet dat
+  wel"*).
+- **Forward is required for two daily cases.** First, a skipper says he did not receive an
+  e-mail, so Operations NL must forward it to him alone without e-mailing the other parties
+  in the thread. Second, the Manila office (Ronald) frequently asks whether a crew member
+  already received an e-mail, and Operations NL wants to click **Forward** and send it to
+  him one-off (*"hier, alsjeblieft"*).
+- **One-off delivery, no follower pollution, full e-mail history.** Ries and Kajal agreed
+  that a forwarded e-mail goes only to the chosen recipients, does not notify existing
+  followers, does not add the forward recipient as a follower, and includes the full e-mail
+  history (*"En in die forward moet dan ook die hele historie erin?" — "Ja."*).
+
+<details>
+<summary>Transcript (Dutch, 7-Dec-2026, 13:36, Ries Vriend &amp; Kajal Raghoe)</summary>
+
+- **Ries:** Weet je wat het is, deze mensen zitten al in die vorige mails, hè, want het is een vervolg. Mensen krijgen steeds een mailtje. Als hier wat gebeurt, krijgen zij een mail. Dus zij krijgen, als je nu reply doet en jij zegt "okiedokie", dan krijgen ze alleen maar "okiedokie" als antwoord, en geen [vorige mail].
+- **Kajal:** Ja, maar we moeten wel onze handtekening erbij houden, want...
+- **Ries:** Bij iedere reply wil je dat?
+- **Kajal:** Ja, bij iedere reply moet dat wel, want...
+- **Ries:** Weet je of dat ook zo was of is dat nieuw? Ik denk dat dat misschien nieuw wordt, maar dat weet ik niet zeker. Maakt mij niet zoveel uit hoor, het is alleen meer als we steeds...
+- **Kajal:** Nee, maar die moet er wel bij komen te staan. En stel je voor een schipper zegt "ja, ik heb die mail niet gehad" op de een of andere manier...
+- **Ries:** Dan wil je echt die tekst eronder.
+- **Kajal:** ...moet ik hem wel gewoon kunnen forwarden. Want ik kan dit nu niet doorsturen. Hieronder stond *Forward* toen al...
+- **Ries:** Ja, die ga ik toevoegen. Ja. Maar je wil hem niet dan nog een keer replyen met hem erbij, want dan komt hij in die hele berichten erbij, en dan stuurt hij naar iedereen, en dat is het vervelende. Je zou dus reply kunnen doen, en dan iedereen weghalen tijdelijk...
+- **Kajal:** Ja, dat kan, maar nee.
+- **Ries:** ...en dan die ene weer erbij die het gemist heeft.
+- **Kajal:** Nee, ik wil gewoon *Forward*. Want wij krijgen te veel vragen nu ook vanuit Manila, want Ronald die zit overal op, en zegt hij "heeft die en die dit al gehad?" En dan willen we gewoon *Forward*: hier, alsjeblieft.
+- **Ries:** En dan doe je — als je dat bijvoorbeeld naar Ronald doet, dan gaat hij niet mee doen in alle followers...
+- **Kajal:** Nee.
+- **Ries:** ...hij is gewoon even eenmalig dat hij dat dingetje krijgt. En in die forward moet dan ook die hele historie erin?
+- **Kajal:** Ja.
+- **Ries:** Ja, dan snap ik wat je wil.
+- **Kajal:** Oké.
+- **Ries:** Merci.
+
+</details>
+
+**Verified against the code and `crmain` data (7-Dec-2026):**
+
+- **Why the signature was missing on screen and incomplete on send.** Today
+  `riverflow.mail.reply.wizard` opens with an empty `body` and posts with Odoo's default
+  `email_add_signature=True`. Odoo's `mail.mail_notification_layout` then appends
+  `<div>-- <br/>{author_user.signature}</div>` invisibly at send time (`mail_thread.py`,
+  `_notify_by_email_prepare_rendering_context`). That has three faults: the writer sees no
+  signature in the dialog or in the chatter (staff have been typing `"Met vriendelijke
+  groet, ..."` by hand, e.g. messages `104057`, `104123`, `104476` on `crmain`); every user
+  signature already starts with `--`, so Odoo prints a double `--`; and it omits the team
+  name and phone number (`responsible_team_id.name` and `.phone`) that every workflow e-mail
+  template includes.
+- **Why forwarding only the clicked message loses history.** Because `riverflow.mail.reply.wizard`
+  does not quote previous messages in Reply All, a later reply on a multi-message thread
+  (for example service `41619`, message `104057`) contains only the last short message, not
+  the flight details or offer from messages `104055` and `104034`. Assembling the record's
+  public e-mail history up to the clicked message solves this without bloating every reply.
+- **Why inline images must be filtered from forwarded attachments.** On `crmain`, incoming
+  e-mails (such as `105160` on service `42086`) link signature images (`image001.jpg`..`image005.png`)
+  in `message_attachment_rel` even though they already render inline in `message.body` as
+  `src="/web/image/<id>?access_token=..."`. Real file attachments (such as e-tickets and
+  train routes on `105147`) are not embedded in `message.body`.
+- **Why removing an attachment chip in the wizard is safe.** Odoo 19's `many2many_binary`
+  widget calls `useX2ManyCrud(..., true)` → `list.forget(record)` (`Command.unlink`,
+  `web/static/src/views/fields/relational_utils.js`), so removing a pre-filled file from
+  the Forward wizard never deletes the original `ir.attachment` on the record, and
+  cancelling the wizard leaves zero orphan copies.
+- **Why one-off forwards must stay out of the `Send Email` fallback.** Without a marker on
+  the posted message, `_riverflow_sent_emails()` would pick a one-off forward (for example
+  to an agency contact) as the record's latest sent e-mail and make the top-bar **Send
+  Email** button reply to that one-off recipient instead of the record's main conversation.
+
+**The design (module: `riverflow` in `otenydoo`):**
+
+1. **Label `riverflow-reply` as `Reply All`.** Keep its icon (`fa fa-reply`, sequence 15) on
+   incoming and sent e-mails. Change its action tooltip and wizard title from **Reply** to
+   **Reply All**. Keep its behavior unchanged: no quoted previous thread in the reply body,
+   `mail_post_autofollow=True`, and marks incoming e-mails up to the replied message as
+   reviewed.
+2. **Pre-fill the full signature in `riverflow.mail.reply.wizard` (for both Reply All and
+   Forward).** Build the signature in a generic helper on `riverflow.mail.reply.wizard` from
+   the writer's `res.users.signature` (when not empty) plus the team contact's `name` and
+   `phone` (`record.responsible_team_id` when present on the record, else
+   `env.user.home_team_id.partner_id`), matching the layout used by workflow e-mail
+   templates. Place a blank line above the signature in `body`, and pass
+   `email_add_signature=False` to `message_post` so Odoo never appends a second signature or
+   double `--`. Store the rendered default body (`body_default`) so Reply All mode still
+   refuses to send with `"Write the reply first."` when the user typed no text above the
+   signature; Forward mode allows sending with no extra note above the forwarded history.
+3. **Add `mode` (`"reply"` / `"forward"`) to `riverflow.mail.reply.wizard` and
+   `action_riverflow_forward(message_id)` to `mail.thread`.** Keep one transient model so
+   Reply All and Forward share `riverflow.mail.send.mixin` (empty `To` refused, writer alone
+   refused, missing e-mail address refused, `riverflow.restrict_email_recipients_to`
+   applied, `no_create: True`).
+   - **To:** empty in forward mode.
+   - **Subject:** `Fwd: <subject>` (without duplicating an existing `Fwd:` prefix).
+   - **Body:** blank line, writer's signature, then the full public e-mail history up to the
+     clicked message, newest first. The history includes every incoming and sent outside
+     e-mail on the record (`_riverflow_incoming_emails() | _riverflow_sent_emails()`) with
+     `(m.date, m.id) <= (clicked.date, clicked.id)`, excluding earlier one-off forwards
+     unless the user clicked Forward on that forward itself, and never including Log notes,
+     tracking messages, or colleague-only messages. Each entry has a plain header
+     (`---------- Forwarded message ----------`, `From`, `Date`, `To`, `Subject`) and its
+     sanitized body. For every entry that has an older entry below it in the history, strip
+     Odoo-tagged reply quote blocks (`data-o-mail-quote-node="1"`, `divRplyFwdMsg`,
+     `gmail_quote`, `gmail_extra`) so earlier messages are not duplicated, while keeping
+     each author's own signature. The user can edit or trim the HTML before sending.
+   - **Attachments:** pre-fill `attachment_ids` with the attachments of the messages in the
+     forwarded history (newest message first, deduplicated by `id`), skipping inline images
+     already referenced via `/web/image/<att.id>` in that message's HTML body. Existing
+     attachments stay on the record; any new upload in the wizard moves to `record` on Send.
+   - **One-off delivery on Send:** post with `notify_skip_followers=True`,
+     `email_add_signature=False`, `is_riverflow_forward=True`, and context
+     `mail_post_autofollow=False`, `mail_create_nosubscribe=True`,
+     `email_notification_allow_footer=False`. Existing followers receive no e-mail, the
+     forward recipients do not become followers, and `last_external_message_review_time` is
+     not changed.
+   - **View:** hide the collapsed `<details>` preview ("The e-mail you reply to") in forward
+     mode because the forwarded history is already in the editable `body`.
+4. **Mark one-off forwards on `mail.message`.** Add `is_riverflow_forward = fields.Boolean(default=False)`
+   on `mail.message` (no migration needed). In `action_riverflow_send_email()`, the fallback
+   to the record's own last sent e-mail skips messages with `is_riverflow_forward=True` so a
+   one-off forward never hijacks the top-bar **Send Email** button. Forwarded messages stay
+   in `riverflowSentEmailIds` so a user can still click **Reply All** or **Forward** directly
+   on that message in the chatter if needed.
+5. **Register `riverflow-forward` in `chatter_send_email_patch.js`.** Show it on the same
+   e-mails as `riverflow-reply` (`riverflowIncomingEmailIds` and `riverflowSentEmailIds`,
+   when `riverflowEmailMode === "send_email"`), with icon `fa fa-share`, name `"Forward"`,
+   calling `action_riverflow_forward(message.id)`. Keep Odoo's built-in `reply-all` and
+   `forward` hidden on `send_email` and `note_only` records.
+6. **Tests.** Python tests in `riverflow/tests/test_chatter_send_email.py`:
+   - Reply All pre-fills the user signature and team name/phone, sends with
+     `email_add_signature=False`, and still refuses an unedited body.
+   - Forward starts with an empty `To`, `Fwd:` subject, signature, full multi-message public
+     history (excluding Log notes and colleague-only messages, stripping nested quotes), and
+     non-inline attachments from the history.
+   - Forward sends only to `recipient_partner_ids` (existing followers receive no
+     notification), does not add the forward recipient as a follower, does not mark incoming
+     e-mails as reviewed, sets `is_riverflow_forward=True`, and does not change which
+     message the top-bar **Send Email** button replies to.
+   - Forward enforces `riverflow.mail.send.mixin` (writer alone and missing e-mail refused).
+   - Hoot tests in `riverflow/static/tests/chatter_send_email.test.js`: **Reply All** and
+     **Forward** show on incoming and sent e-mails, call `action_riverflow_reply` and
+     `action_riverflow_forward`, and Odoo's built-in `reply-all` and `forward` stay hidden.
+
+**Decision Q13 (Ries, 7-Dec-2026):** **Forward** sits inline at sequence 20 right next to
+**Reply All** (sequence 15), moving Add Star into `⋮`, so both e-mail actions are one click
+away without opening `⋮`.
+
+**Built (7-Dec-2026, `riverflow` in `otenydoo`):**
+
+- `models/mail_thread_send_email.py`: `is_riverflow_forward` on `mail.message` (whitelisted
+  in `_get_message_create_valid_field_names`), `action_riverflow_forward`, `_riverflow_forward_action`,
+  **Reply All** title on `_riverflow_reply_action`, and one-off forwards filtered out of the
+  `Send Email` fallback.
+- `wizards/riverflow_mail_reply_wizard.py`: `mode` (`"reply"` / `"forward"`), `body_default`,
+  `_riverflow_signature_html` (`res.users.signature` plus `responsible_team_id` or writer's
+  `home_team_id.partner_id` name and phone), `_riverflow_forward_history`,
+  `_strip_nested_quotes`, `_riverflow_forward_attachments` (skips inline `/web/image/<id>`
+  images), one-off `message_post` (`notify_skip_followers=True`, `mail_post_autofollow=False`,
+  `mail_create_nosubscribe=True`, `mail_post_autofollow_author_skip=True`,
+  `email_add_signature=False`, `is_riverflow_forward=True`), and `email_add_signature=False`
+  with unedited-body check on Reply All.
+- `wizards/riverflow_mail_reply_wizard_view.xml`: `mode` hidden field, `attachment_ids` right
+  below `subject` so attached PDFs stay visible above long forwarded threads, auto-growing
+  `body` (`options="{'style-inline': true}"`, fixed `height: 260` removed after the first
+  browser walk showed it clipping forwarded messages), and `<details>` hidden in forward mode.
+- `static/src/components/chatter_send_email/chatter_send_email_patch.js`: `riverflow-reply`
+  renamed to **Reply All** (sequence 15) and `riverflow-forward` (**Forward**, `fa fa-share`,
+  sequence 20) registered inline next to it.
+- **Tests:** `riverflow/tests/test_chatter_send_email.py` (21 tests total, 0 failed) and
+  `riverflow/static/tests/chatter_send_email.test.js` (2 tests, 18 assertions). Full
+  `/riverflow,hoot` run on `cr-test`: 0 failed, 0 error(s) of 365 tests (155 hoot tests
+  passed).
+- **Browser walk on `crmain` (7-Dec-2026):** Verified on service `41619` (`Grevelingen |
+  Balitaan | vluchtoptie`, 4-message thread) and service `42086` (`URGENT | Carpe Auroram |
+  Pasok | 1 DEC`, 2 real PDFs + 5 inline logo images): inline **Reply All** and **Forward**
+  icons without duplicates in `⋮`, full signature with Cuneus logo + `Operations NL` +
+  `+31 181 712 314`, empty-reply refusal, 4-message newest-first history with nested quote
+  stripped, only the 2 real PDFs pre-filled (no `image001..005`), chip removal + Cancel
+  leaving the service's paperclip count at `7`, and zero console or server errors.

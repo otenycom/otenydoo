@@ -292,7 +292,8 @@ class TestChatterSendEmail(TransactionCase):
         self.assertFalse(service.child_ids, "The follow-up stays in the thread of the order")
 
         self.assertEqual(service.action_riverflow_reply(sent.id)["res_model"], "riverflow.mail.reply.wizard",
-                         "The Reply arrow on the sent e-mail opens the reply too")
+                         "The Reply All arrow on the sent e-mail opens the reply too")
+        self.assertEqual(service.action_riverflow_reply(sent.id)["name"], "Reply All")
 
     def test_email_transition_comes_before_the_reply_to_a_sent_email(self):
         service = self._service(self.state_one)
@@ -317,6 +318,190 @@ class TestChatterSendEmail(TransactionCase):
         note = service.message_post(body="A note", message_type="comment", subtype_xmlid="mail.mt_note")
         with self.assertRaises(UserError):
             service.action_riverflow_reply(note.id)
+        with self.assertRaises(UserError):
+            service.action_riverflow_forward(note.id)
+
+    # ---- signature and one-off forward (§ 11) ----------------------------------------
+
+    def test_reply_prefills_signature_and_refuses_unedited_body(self):
+        team_partner = self.env.ref("riverflow.team_logistics").partner_id
+        team_partner.phone = "+31 181 712 314"
+        self.env.user.signature = "<span>--<br/>Kajal Raghoe</span>"
+        service = self._service(self.state_quiet)
+        service.responsible_team_id = team_partner
+        incoming = self._incoming_email(service, self.client)
+
+        action = service.action_riverflow_reply(incoming.id)
+        self.assertEqual(action["name"], "Reply All")
+        reply = self.env["riverflow.mail.reply.wizard"].browse(action["res_id"])
+        self.assertEqual(reply.mode, "reply")
+        self.assertIn("Kajal Raghoe", reply.body)
+        self.assertIn(team_partner.name, reply.body)
+        self.assertIn("+31 181 712 314", reply.body)
+
+        with self.assertRaises(UserError):
+            reply.action_send()
+
+        reply.body = f"<p>Confirmed.</p>{reply.body}"
+        reply.action_send()
+        posted = service.message_ids.filtered(lambda m: m.parent_id == incoming)
+        self.assertEqual(len(posted), 1)
+        self.assertFalse(posted.email_add_signature, "Signature is already in the body")
+        self.assertFalse(posted.is_riverflow_forward)
+        self.assertIn("Kajal Raghoe", posted.body)
+        self.assertIn("+31 181 712 314", posted.body)
+
+        # Fallback to writer's home team on a model without responsible_team_id (contact).
+        self.env.user.home_team_id = self.env.ref("riverflow.team_logistics")
+        contact_msg = self._incoming_email(self.client, self.client)
+        contact_action = self.client.action_riverflow_reply(contact_msg.id)
+        contact_reply = self.env["riverflow.mail.reply.wizard"].browse(contact_action["res_id"])
+        self.assertIn(team_partner.name, contact_reply.body)
+        self.assertIn("+31 181 712 314", contact_reply.body)
+
+    def test_forward_prefills_full_history_signature_and_non_inline_attachments(self):
+        team_partner = self.env.ref("riverflow.team_logistics").partner_id
+        team_partner.phone = "+31 181 712 314"
+        self.env.user.signature = "<span>--<br/>Kajal Raghoe</span>"
+        service = self._service(self.state_quiet)
+        service.responsible_team_id = team_partner
+        operations = self._staff("ops.forwarder")
+        colleague = self._staff("colleague.only")
+
+        att_ticket = self.env["ir.attachment"].create(
+            {"name": "ticket.pdf", "raw": b"%PDF-1.4 ticket", "res_model": "riverflow.service", "res_id": service.id}
+        )
+        m1 = self._sent_email(
+            service,
+            operations.partner_id,
+            self.client,
+            subject="Flight option",
+            body="<p>Initial offer 1028 EUR</p>",
+            attachment_ids=[(6, 0, att_ticket.ids)],
+        )
+        service.message_post(body="<p>Secret internal note</p>", message_type="comment", subtype_xmlid="mail.mt_note")
+        self._sent_email(service, operations.partner_id, colleague.partner_id, body="<p>Internal colleague msg</p>")
+
+        att_inline = self.env["ir.attachment"].create(
+            {"name": "logo.png", "raw": b"png", "mimetype": "image/png", "res_model": "riverflow.service", "res_id": service.id}
+        )
+        att_quote = self.env["ir.attachment"].create(
+            {"name": "quote.pdf", "raw": b"%PDF-1.4 quote", "res_model": "riverflow.service", "res_id": service.id}
+        )
+        m2 = self._incoming_email(
+            service,
+            self.client,
+            subject="Re: Flight option",
+            body=(
+                f'<p>Any cheaper option?</p><img src="/web/image/{att_inline.id}?access_token=abc"/>'
+                '<blockquote data-o-mail-quote-node="1" data-o-mail-quote="1"><p>Initial offer 1028 EUR</p></blockquote>'
+            ),
+            attachment_ids=[(6, 0, (att_inline | att_quote).ids)],
+        )
+        m3 = self._sent_email(
+            service,
+            operations.partner_id,
+            self.client,
+            subject="Re: Flight option",
+            body="<p>866 EUR option</p>",
+            parent_id=m2.id,
+        )
+
+        action = service.action_riverflow_forward(m3.id)
+        self.assertEqual(action["name"], "Forward")
+        fwd = self.env["riverflow.mail.reply.wizard"].browse(action["res_id"])
+        self.assertEqual(fwd.mode, "forward")
+        self.assertFalse(fwd.recipient_partner_ids, "Forward starts with an empty To")
+        self.assertEqual(fwd.subject, "Fwd: Re: Flight option")
+        self.assertIn("Kajal Raghoe", fwd.body)
+        self.assertIn("+31 181 712 314", fwd.body)
+        self.assertNotIn("Secret internal note", fwd.body)
+        self.assertNotIn("Internal colleague msg", fwd.body)
+        # Newest first, and nested quote in m2 stripped so m1 is not repeated twice.
+        pos_m3 = fwd.body.index("866 EUR option")
+        pos_m2 = fwd.body.index("Any cheaper option?")
+        pos_m1 = fwd.body.index("Initial offer 1028 EUR")
+        self.assertLess(pos_m3, pos_m2)
+        self.assertLess(pos_m2, pos_m1)
+        self.assertEqual(fwd.body.count("Initial offer 1028 EUR"), 1)
+        # Only real file attachments, never the inline signature image.
+        self.assertEqual(fwd.attachment_ids, att_quote | att_ticket)
+        self.assertNotIn(att_inline, fwd.attachment_ids)
+
+        # Forwarding an already-Fwd subject does not add a second Fwd: prefix.
+        m_fwd_subj = self._sent_email(service, operations.partner_id, self.client, subject="Fwd: Flight option")
+        fwd2 = self.env["riverflow.mail.reply.wizard"].browse(service.action_riverflow_forward(m_fwd_subj.id)["res_id"])
+        self.assertEqual(fwd2.subject, "Fwd: Flight option")
+
+    def test_forward_is_one_off_skips_followers_keeps_unreviewed_and_send_email_fallback(self):
+        admin = self.env.ref("base.user_admin")
+        ronald = self.env["res.partner"].create({"name": "Ronald Manila", "email": "ronald@agency.example"})
+        service = self._service(self.state_quiet).with_user(admin)
+        service.message_subscribe(partner_ids=self.client.ids)
+        operations = self._staff("ops.sender")
+        self.env["mail.message"].with_user(operations).sudo().create(
+            {
+                "model": service._name,
+                "res_id": service.id,
+                "message_type": "email",
+                "subtype_id": self.env.ref("mail.mt_comment").id,
+                "author_id": operations.partner_id.id,
+                "partner_ids": [(6, 0, self.client.ids)],
+                "subject": "Taxi order",
+                "body": "<p>Please pick him up at 08:30.</p>",
+            }
+        )
+        m2 = self._incoming_email(service, self.client, subject="Re: Taxi order", body="<p>Confirmed.</p>")
+        self.assertEqual(service.unreviewed_message_count, 1)
+
+        action = service.action_riverflow_forward(m2.id)
+        fwd = self.env["riverflow.mail.reply.wizard"].with_user(admin).browse(action["res_id"])
+        # Enforces recipient rules: empty To and writer alone are refused.
+        with self.assertRaises(UserError):
+            fwd.action_send()
+        fwd.recipient_partner_ids = [(6, 0, admin.partner_id.ids)]
+        with self.assertRaises(UserError):
+            fwd.action_send()
+
+        # Sending to Ronald with no extra text above the forwarded history succeeds.
+        fwd.recipient_partner_ids = [(6, 0, ronald.ids)]
+        fwd.action_send()
+
+        forwarded = service.message_ids.filtered(lambda m: m.is_riverflow_forward)
+        self.assertEqual(len(forwarded), 1)
+        self.assertFalse(forwarded.email_add_signature)
+        self.assertEqual(forwarded.partner_ids, ronald)
+        self.assertEqual(
+            forwarded.notification_ids.mapped("res_partner_id"),
+            ronald,
+            "Existing follower client must not be notified on a one-off Forward",
+        )
+        self.assertNotIn(ronald, service.message_partner_ids, "Forward recipient must not become a follower")
+        self.assertEqual(service.unreviewed_message_count, 1, "Forward does not mark incoming e-mails reviewed")
+
+        # On a service with only sent e-mails, a one-off forward never hijacks Send Email.
+        service_sent_only = self._service(self.state_quiet).with_user(admin)
+        order_msg = self.env["mail.message"].with_user(operations).sudo().create(
+            {
+                "model": service_sent_only._name,
+                "res_id": service_sent_only.id,
+                "message_type": "email",
+                "subtype_id": self.env.ref("mail.mt_comment").id,
+                "author_id": operations.partner_id.id,
+                "partner_ids": [(6, 0, self.client.ids)],
+                "subject": "Order 1",
+                "body": "<p>Order body</p>",
+            }
+        )
+        fwd_action = service_sent_only.action_riverflow_forward(order_msg.id)
+        fwd_wizard = self.env["riverflow.mail.reply.wizard"].with_user(admin).browse(fwd_action["res_id"])
+        fwd_wizard.recipient_partner_ids = [(6, 0, ronald.ids)]
+        fwd_wizard.action_send()
+
+        send_email_action = service_sent_only.action_riverflow_send_email()
+        reply = self.env["riverflow.mail.reply.wizard"].with_user(admin).browse(send_email_action["res_id"])
+        self.assertEqual(reply.parent_message_id, order_msg, "Send Email skips the one-off forward")
+        self.assertEqual(reply.recipient_partner_ids, self.client)
 
     # ---- contacts --------------------------------------------------------------------
 

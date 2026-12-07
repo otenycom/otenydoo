@@ -2,6 +2,10 @@ import { Component, onWillStart, onWillUpdateProps, useState } from "@odoo/owl";
 import { useService } from "@web/core/utils/hooks";
 import { useDebounced } from "@web/core/utils/timing";
 
+export function searchTerms(query) {
+    return query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+}
+
 /**
  * The articles as a tree, in the order of the server (sequence, id). An
  * article whose parent is not in the list (archived) shows at the top level.
@@ -96,11 +100,18 @@ export class ArticleSidebar extends Component {
 
     /** The title matches first, then the body matches, each in tree order. */
     get searchResults() {
-        const search = this.state.search.trim().toLowerCase();
+        const terms = searchTerms(this.state.search);
+        if (!terms.length) {
+            return [];
+        }
         const nodes = [...this.byId.values()];
-        const titleMatches = nodes.filter((node) => node.name.toLowerCase().includes(search));
+        const titleMatches = nodes.filter((node) => {
+            const title = node.name.toLowerCase();
+            return terms.every((term) => title.includes(term));
+        });
+        const titleMatchIds = new Set(titleMatches.map((node) => node.id));
         const bodyMatchIds = new Set(this.state.bodyMatchIds);
-        const bodyMatches = nodes.filter((node) => bodyMatchIds.has(node.id) && !titleMatches.includes(node));
+        const bodyMatches = nodes.filter((node) => bodyMatchIds.has(node.id) && !titleMatchIds.has(node.id));
         return [...titleMatches, ...bodyMatches];
     }
 
@@ -114,10 +125,12 @@ export class ArticleSidebar extends Component {
 
     async searchBodies() {
         const search = this.state.search.trim();
-        if (!search) {
+        const terms = searchTerms(search);
+        if (!terms.length) {
             return;
         }
-        const ids = await this.orm.search("oteny.article", [["body", "ilike", search]], { limit: 50 });
+        const domain = terms.flatMap((term) => ["|", ["name", "ilike", term], ["body", "ilike", term]]);
+        const ids = await this.orm.search("oteny.article", domain, { limit: 50 });
         if (this.state.search.trim() === search) {
             this.state.bodyMatchIds = ids;
         }

@@ -44,6 +44,8 @@ class OdooHTMLRenderer(mistune.HTMLRenderer):
     as unstyled plain HTML.
     """
 
+    _BR_TAG_RE = re.compile(r"^<br\s*/?>$", re.IGNORECASE)
+
     def text(self, text):
         """Decode CommonMark HTML entities once before escaping, instead of double-escaping.
 
@@ -55,6 +57,25 @@ class OdooHTMLRenderer(mistune.HTMLRenderer):
         ``block_html``) and code spans/blocks remain escaped.
         """
         return mistune.util.safe_entity(text)
+
+    def inline_html(self, html):
+        """Render bare ``<br>`` / ``<br/>`` line breaks while keeping all other raw HTML escaped.
+
+        CommonMark/GFM tables cannot contain literal newlines inside cells, so
+        authors write ``<br>`` or ``<br/>`` for multi-line cells. Code spans,
+        fenced code blocks, and entity-encoded ``&lt;br&gt;`` do not go through
+        ``inline_html`` and stay literal; every other HTML tag (including
+        ``<br ...>`` with attributes) stays escaped.
+        """
+        if self._BR_TAG_RE.match(html.strip()):
+            return "<br/>"
+        return super().inline_html(html)
+
+    def block_html(self, html):
+        """Render a standalone ``<br>`` / ``<br/>`` line while keeping other block HTML escaped."""
+        if self._BR_TAG_RE.match(html.strip()):
+            return "<br/>\n"
+        return super().block_html(html)
 
     def table(self, text):
         """Render the table with every row in one ``<tbody>`` — ``o_table`` has no ``<thead>``.

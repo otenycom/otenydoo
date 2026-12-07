@@ -72,7 +72,7 @@
         <field name="model">oteny.article</field>
         <field name="arch" type="xml">
             <search>
-                <field name="name" />
+                <field name="name" string="Article" filter_domain="[('search_keywords', 'ilike', self)]" />
                 <field name="body" />
                 <field name="parent_id" operator="child_of" />
                 <filter string="Top Level" name="top_level" domain="[('parent_id', '=', False)]" />

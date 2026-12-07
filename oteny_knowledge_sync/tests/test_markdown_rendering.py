@@ -43,3 +43,31 @@ class TestMarkdownRendering(BaseCase):
         self.assertIn("<code>&amp;lt;script&amp;gt;</code>", html)
         self.assertIn("<code>&lt;script&gt;</code>", html)
         self.assertIn("<pre>&amp;lt;div&amp;gt;\n</pre>", html)
+
+    def test_br_tags_render_as_line_breaks_in_tables_and_prose(self):
+        """Bare <br>, <br/>, and <br /> tags render as HTML line breaks instead of literal text."""
+        html = markdown_to_html(
+            "| Step | Action |\n"
+            "|---|---|\n"
+            "| Review | Line 1<br>Line 2<br/>Line 3<br />Line 4 |\n\n"
+            "First<BR>Second\n\n"
+            "<br>\n"
+        )
+        self.assertIn("<td>Line 1<br/>Line 2<br/>Line 3<br/>Line 4</td>", html)
+        self.assertIn("<p>First<br/>Second</p>", html)
+        self.assertNotIn("&lt;br", html.lower())
+
+    def test_br_with_attributes_and_code_or_entity_br_stay_escaped(self):
+        """<br> with attributes, code spans/blocks, and &lt;br&gt; entities remain escaped."""
+        html = markdown_to_html(
+            '<br onclick="alert(1)"> and `&lt;br&gt;` and `<br>` and &lt;br&gt;\n\n'
+            "```mermaid\n"
+            'flowchart LR\n    A["Line 1<br/>Line 2"]\n'
+            "```\n"
+        )
+        self.assertNotIn("onclick=", html.replace("&lt;br onclick=", ""))
+        self.assertIn('&lt;br onclick=&quot;alert(1)&quot;&gt;', html)
+        self.assertIn("<code>&lt;br&gt;</code>", html)
+        self.assertIn("and &lt;br&gt;", html)
+        self.assertIn('<pre class="mermaid">', html)
+        self.assertIn("&lt;br/&gt;", html)

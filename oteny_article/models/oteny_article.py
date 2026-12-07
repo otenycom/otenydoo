@@ -1,4 +1,5 @@
 from odoo import api, fields, models
+from odoo.fields import Domain
 
 
 class OtenyArticle(models.Model):
@@ -45,6 +46,25 @@ class OtenyArticle(models.Model):
         store=True,
         recursive=True,
     )
+    search_keywords = fields.Char(
+        string="Keywords",
+        store=False,
+        search="_search_keywords",
+    )
+
+    @api.model
+    def _search_keywords(self, operator, value):
+        """Match articles where every whitespace-separated keyword appears in
+        the title or body (case-insensitive partial match)."""
+        terms = (value or "").split()
+        if not terms:
+            return []
+        domain = Domain.AND(
+            Domain("name", "ilike", term) | Domain("body", "ilike", term) for term in terms
+        )
+        if operator in ("not ilike", "not like", "!="):
+            domain = ~domain
+        return list(domain)
 
     def _get_versioned_fields(self):
         """Keep a revision history of the body, as the Knowledge app did."""

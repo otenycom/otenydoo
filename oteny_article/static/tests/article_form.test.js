@@ -39,6 +39,13 @@ class OtenyArticle extends models.Model {
         { id: 3, name: "Slots", sequence: 1, parent_id: 2, body: "<p>A slot is a place on a ship</p>" },
         { id: 4, name: "Skills", sequence: 2, body: "<p>Skills for agents</p>" },
         { id: 5, name: "Billing", sequence: 1, parent_id: 4, body: "<p>Invoices and planning costs</p>" },
+        {
+            id: 6,
+            name: "Rijnvaartverklaring — HR Guide (Cuneus)",
+            sequence: 2,
+            parent_id: 4,
+            body: "<p>Check trade names on kvk.nl</p>",
+        },
     ];
     _views = { form: arch, "form,2": tallArch };
 }
@@ -101,6 +108,31 @@ test("the search shows title matches first, then body matches, with their place"
     expect(".o_field_widget[name=name] input").toHaveValue("Planning");
     expect(".o_oteny_article_result").toHaveCount(0);
     expect(".o_oteny_article_row.active").toHaveText("Planning");
+});
+
+test("the search matches loose partial keywords in any order across title and body", async () => {
+    await mountView({ type: "form", resModel: "oteny.article", resId: 1, arch });
+
+    // Loose partial keywords out of order match the title immediately.
+    await contains(".o_oteny_article_search input").edit("Guide HR Rijn", { confirm: false });
+    await animationFrame();
+    expect(queryAllTexts(".o_oteny_article_result .o_oteny_article_row_title")).toEqual([
+        "Rijnvaartverklaring — HR Guide (Cuneus)",
+    ]);
+
+    // Keywords split across title ('rijn') and body ('kvk') match after server search.
+    await contains(".o_oteny_article_search input").edit("rijn kvk", { confirm: false });
+    await runAllTimers();
+    await animationFrame();
+    expect(queryAllTexts(".o_oteny_article_result .o_oteny_article_row_title")).toEqual([
+        "Rijnvaartverklaring — HR Guide (Cuneus)",
+    ]);
+
+    // Keywords split across title ('billing') and body ('costs') match Billing only.
+    await contains(".o_oteny_article_search input").edit("billing costs", { confirm: false });
+    await runAllTimers();
+    await animationFrame();
+    expect(queryAllTexts(".o_oteny_article_result .o_oteny_article_row_title")).toEqual(["Billing"]);
 });
 
 test("the left column stands beside the page below the XXL size", async () => {

@@ -28,10 +28,13 @@ The screen has two parts:
   the branch of the open article; a chevron opens or closes any other branch.
   A click opens the article in the same screen, at its top. When the open
   article has unsaved changes, the screen saves them first; when the save
-  fails, the article stays open. The search box shows the articles whose title
-  holds the text at once, and then the articles whose body holds it, each with
+  fails, the article stays open. The search box splits the query on whitespace
+  into case-insensitive partial keywords and matches in any order: first the
+  articles whose title holds every keyword (immediately), then the articles
+  where every keyword appears in the title or body (on the server), each with
   its place in the tree. Enter opens the first match; Escape clears the search.
-  "All articles" at the foot of the column opens the list.
+  "All articles" at the foot of the column opens the list, whose search bar
+  uses the same loose multi-keyword match.
 - **The page**: the parent article, the emoji and the title, one line of
   facts (read-only or the date of the last change), the body, and the list of
   child articles when the article has any. The page has no record pager and
@@ -87,9 +90,12 @@ user moved into the workspace is a workspace article and is copied.
   `openArticle()` loaded, `onPatched` scrolls its page to the top
   (`closestScrollableY` from the sheet). It does not run when the form mounts,
   because Odoo restores a saved scroll position on a breadcrumb back.
-- `static/src/article_form/article_sidebar.js`: `ArticleSidebar` and
-  `buildArticleTree()`. The tree is one `search_read` of all articles; the body
-  search is a debounced `search` with `body ilike` (limit 50).
+- `static/src/article_form/article_sidebar.js`: `ArticleSidebar`,
+  `buildArticleTree()`, and `searchTerms()`. The tree is one `search_read` of
+  all articles; title matching checks every whitespace-separated keyword on
+  `name` immediately, and the debounced server search checks every keyword on
+  `name` or `body` (limit 50). The list search bar uses `search_keywords`
+  (`_search_keywords()` on `oteny.article`) with the same multi-keyword rule.
 - `static/src/article_form/article_form.scss`: colours from Odoo and Bootstrap
   variables only, so the dark bundle needs no `.dark.scss`. The row needs four
   classes, `.o_web_client > .o_action_manager > .o_form_view.o_oteny_article_form`,

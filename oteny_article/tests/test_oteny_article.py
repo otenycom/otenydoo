@@ -60,6 +60,28 @@ class TestOtenyArticleTree(TransactionCase):
         self.assertEqual(action["views"], [(False, "form")])
         self.assertIn('js_class="oteny_article_form"', self.env["oteny.article"].get_view(view_type="form")["arch"])
 
+    def test_search_keywords_matches_loose_partial_terms(self):
+        """Loose partial keywords match across title and body in any order."""
+        Article = self.env["oteny.article"]
+        guide = Article.create({
+            "name": "Rijnvaartverklaring — HR Guide (Cuneus)",
+            "body": "<p>Check trade names on kvk.nl before clicking Accept.</p>",
+        })
+        other = Article.create({
+            "name": "Billing Guide",
+            "body": "<p>Monthly invoices for ships.</p>",
+        })
+
+        self.assertIn(guide, Article.search([("search_keywords", "ilike", "Guide HR Rijn")]))
+        self.assertNotIn(other, Article.search([("search_keywords", "ilike", "Guide HR Rijn")]))
+        # Cross-field match: 'rijn' in title, 'kvk' in body.
+        self.assertIn(guide, Article.search([("search_keywords", "ilike", "rijn kvk")]))
+        # Missing keyword excludes the article.
+        self.assertNotIn(guide, Article.search([("search_keywords", "ilike", "Guide HR Rijn nonexistent")]))
+        # Negation excludes matching articles.
+        self.assertNotIn(guide, Article.search([("search_keywords", "not ilike", "Guide HR Rijn")]))
+        self.assertIn(other, Article.search([("search_keywords", "not ilike", "Guide HR Rijn")]))
+
 
 @tagged("oteny_article", "post_install", "-at_install")
 class TestOtenyArticleKnowledgeLinks(HttpCase):

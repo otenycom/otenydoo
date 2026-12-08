@@ -12,6 +12,7 @@ import {
     onRpc,
     patchWithCleanup,
 } from "@web/../tests/web_test_helpers";
+import { browser } from "@web/core/browser/browser";
 import { SIZES, utils as uiUtils } from "@web/core/ui/ui_service";
 
 // The article form (oteny_article): the left column shows the tree of
@@ -46,8 +47,42 @@ class OtenyArticle extends models.Model {
             parent_id: 4,
             body: "<p>Check trade names on kvk.nl</p>",
         },
+        {
+            id: 7,
+            name: "Anchor Guide",
+            sequence: 3,
+            parent_id: 4,
+            body: [
+                '<ul>',
+                '<li><a href="#supported-countries">Supported countries</a></li>',
+                '<li><a href="#a%C3%BCg-section">AÜG</a></li>',
+                '<li><a href="#legacy-heading">Legacy</a></li>',
+                '<li><a href="/odoo/action-oteny_article.action_oteny_article/8#deep-target">Cross article</a></li>',
+                '<li><a href="https://example.com">External</a></li>',
+                '</ul>',
+                '<div style="height: 2000px">Spacer</div>',
+                '<h2 id="supported-countries">Supported countries</h2>',
+                '<div style="height: 1200px">More</div>',
+                '<h2 id="aüg-section">AÜG section</h2>',
+                '<div style="height: 1200px">Even more</div>',
+                '<h2 data-heading-link-id="legacy-heading">Legacy heading</h2>',
+                '<div style="height: 1200px">Bottom</div>',
+            ].join(""),
+        },
+        {
+            id: 8,
+            name: "Target Guide",
+            sequence: 4,
+            parent_id: 4,
+            body: [
+                '<p>Top of target</p>',
+                '<div style="height: 2000px">Spacer</div>',
+                '<h2 id="deep-target">Deep target</h2>',
+                '<div style="height: 1200px">Bottom</div>',
+            ].join(""),
+        },
     ];
-    _views = { form: arch, "form,2": tallArch };
+    _views = { form: arch, "form,2": tallArch, "form,3": bodyArch };
 }
 
 defineModels([OtenyArticle]);
@@ -65,6 +100,15 @@ const tallArch = `
         <sheet>
             <field name="name" />
             <div style="height: 3000px" />
+        </sheet>
+    </form>`;
+
+// A locked article with a read-only HTML body (rendered by HtmlViewer).
+const bodyArch = `
+    <form js_class="oteny_article_form" class="o_oteny_article">
+        <sheet>
+            <field name="name" readonly="1" />
+            <field name="body" class="o_oteny_article_body" readonly="1" />
         </sheet>
     </form>`;
 
@@ -174,4 +218,82 @@ test("an article opened from the tree starts at its top", async () => {
 
     expect(".o_field_widget[name=name] input").toHaveValue("Skills");
     expect(queryOne(".o_content").scrollTop).toBe(0);
+});
+
+test("a fragment link in a read-only article stays in the same tab and scrolls to the heading", async () => {
+    patchWithCleanup(uiUtils, { getSize: () => SIZES.XL });
+    await mountWebClient();
+    await getService("action").doAction({
+        type: "ir.actions.act_window",
+        res_model: "oteny.article",
+        res_id: 7,
+        views: [[3, "form"]],
+    });
+    await animationFrame();
+
+    // Fragment links keep no target="_blank", while external links still open a new tab.
+    expect('.o_oteny_article_body a[href="#supported-countries"]').not.toHaveAttribute("target");
+    expect('.o_oteny_article_body a[href="https://example.com"]').toHaveAttribute("target", "_blank");
+
+    const scroller = queryOne(".o_content");
+    expect(scroller.scrollTop).toBe(0);
+
+    await contains('.o_oteny_article_body a[href="#supported-countries"]').click();
+    await animationFrame();
+
+    expect(scroller.scrollTop).toBeGreaterThan(1500);
+    const scrollerRect = queryRect(".o_content");
+    const headingRect = queryRect("#supported-countries");
+    expect(headingRect.top).toBeWithin(scrollerRect.top, scrollerRect.top + 80);
+    expect(browser.location.hash).toBe("#supported-countries");
+
+    // Percent-encoded non-ASCII anchors and legacy data-heading-link-id anchors also scroll.
+    await contains('.o_oteny_article_body a[href="#a%C3%BCg-section"]').click();
+    await animationFrame();
+    expect(queryRect("#aüg-section").top).toBeLessThan(scrollerRect.top + 80);
+
+    await contains('.o_oteny_article_body a[href="#legacy-heading"]').click();
+    await animationFrame();
+    expect(queryRect('[data-heading-link-id="legacy-heading"]').top).toBeLessThan(scrollerRect.top + 80);
+});
+
+test("a cross-article link with an anchor opens in place and scrolls to the target heading", async () => {
+    patchWithCleanup(uiUtils, { getSize: () => SIZES.XL });
+    await mountWebClient();
+    await getService("action").doAction({
+        type: "ir.actions.act_window",
+        res_model: "oteny.article",
+        res_id: 7,
+        views: [[3, "form"]],
+    });
+    await animationFrame();
+
+    await contains('.o_oteny_article_body a[href*="/8#deep-target"]').click();
+    await animationFrame();
+    await runAllTimers();
+
+    expect(".o_oteny_article_row.active").toHaveText("Target Guide");
+    const scroller = queryOne(".o_content");
+    expect(scroller.scrollTop).toBeGreaterThan(1500);
+    const scrollerRect = queryRect(".o_content");
+    expect(queryRect("#deep-target").top).toBeLessThan(scrollerRect.top + 80);
+    expect(browser.location.hash).toBe("#deep-target");
+});
+
+test("opening an article URL with a hash scrolls the target heading into view", async () => {
+    patchWithCleanup(uiUtils, { getSize: () => SIZES.XL });
+    browser.location.hash = "#supported-countries";
+    await mountWebClient();
+    await getService("action").doAction({
+        type: "ir.actions.act_window",
+        res_model: "oteny.article",
+        res_id: 7,
+        views: [[3, "form"]],
+    });
+    await animationFrame();
+
+    const scroller = queryOne(".o_content");
+    expect(scroller.scrollTop).toBeGreaterThan(1500);
+    const scrollerRect = queryRect(".o_content");
+    expect(queryRect("#supported-countries").top).toBeLessThan(scrollerRect.top + 80);
 });

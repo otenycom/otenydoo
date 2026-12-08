@@ -5,10 +5,32 @@ Utilities for parsing and converting markdown skill files to HTML for Knowledge 
 """
 
 import re
+import unicodedata
 import yaml
 import mistune
-from html import escape as html_escape
+from html import escape as html_escape, unescape as html_unescape
 from pathlib import Path
+
+_HTML_TAG_RE = re.compile(r"<[^>]+>")
+
+
+def _slugify_heading(html_text: str) -> str:
+    """Return a GitHub-style heading anchor slug matching Markdown TOC links.
+
+    Strips inline HTML tags, unescapes HTML entities, lowercases, converts each
+    space to ``-``, keeps Unicode letters, digits, combining marks, ``-`` and
+    ``_``, and drops all other punctuation.
+    """
+    plain = html_unescape(_HTML_TAG_RE.sub("", html_text)).strip().lower()
+    out = []
+    for ch in plain:
+        if ch == " ":
+            out.append("-")
+        elif ch in ("-", "_"):
+            out.append(ch)
+        elif unicodedata.category(ch)[0] in ("L", "N", "M"):
+            out.append(ch)
+    return "".join(out)
 
 
 def parse_frontmatter(content: str) -> dict:
@@ -45,6 +67,20 @@ class OdooHTMLRenderer(mistune.HTMLRenderer):
     """
 
     _BR_TAG_RE = re.compile(r"^<br\s*/?>$", re.IGNORECASE)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._heading_slug_counts = {}
+
+    def heading(self, text, level, **attrs):
+        """Emit a GitHub-style ``id`` on headings so ``#anchor`` links resolve."""
+        if not attrs.get("id"):
+            base = _slugify_heading(text)
+            if base:
+                count = self._heading_slug_counts.get(base, 0)
+                self._heading_slug_counts[base] = count + 1
+                attrs["id"] = base if count == 0 else f"{base}-{count}"
+        return super().heading(text, level, **attrs)
 
     def text(self, text):
         """Decode CommonMark HTML entities once before escaping, instead of double-escaping.

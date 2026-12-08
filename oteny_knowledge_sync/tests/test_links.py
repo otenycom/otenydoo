@@ -591,3 +591,36 @@ class TestSkillSyncLinks(TransactionCase):
         )
         self.assertIsNone(Sync._skills_tree_suffix("commands/profile.md"))
         self.assertIsNone(Sync._skills_tree_suffix("../../riverdeploy/README.md"))
+
+    def test_relative_md_link_with_fragment_preserves_anchor(self):
+        """A .md#anchor link rewrites to /odoo/action-.../<id>#anchor and is idempotent."""
+        source = self._managed_article(
+            "test-link-fragment-source",
+            (
+                '<p><a href="#local-heading">Local</a> '
+                '<a href="references/roadmap.md#supported-countries">Roadmap section</a> '
+                '<a href="../test-link-manning/SKILL.md#overview">Manning overview</a></p>'
+            ),
+            "Test",
+            "skills/test-link-hr/other.md",
+            parent=self.root,
+        )
+
+        self.env["oteny.knowledge.sync"]._rewrite_internal_links("Test")
+        source.invalidate_recordset(["body"])
+        body = source.body
+
+        self.assertIn('href="#local-heading"', body)
+        self.assertIn(
+            f'href="/odoo/action-oteny_article.action_oteny_article/{self.hr_roadmap.id}#supported-countries"',
+            body,
+        )
+        self.assertIn(
+            f'href="/odoo/action-oteny_article.action_oteny_article/{self.manning_skill.id}#overview"',
+            body,
+        )
+
+        # Running the rewrite a second time must be a no-op.
+        self.env["oteny.knowledge.sync"]._rewrite_internal_links("Test")
+        source.invalidate_recordset(["body"])
+        self.assertEqual(source.body, body)

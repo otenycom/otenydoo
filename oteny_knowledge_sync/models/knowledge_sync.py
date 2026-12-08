@@ -54,7 +54,7 @@ class KnowledgeSync(models.AbstractModel):
     _name = "oteny.knowledge.sync"
     _description = "Knowledge Sync of Agent Skills"
 
-    _MD_LINK_RE = re.compile(r'href="([^"]*\.md)"')
+    _MD_LINK_RE = re.compile(r'href="([^"#]*\.md)(#[^"]*)?"')
     _IMG_TAG_RE = re.compile(r'<img\b[^>]*?\bsrc="([^"]+)"[^>]*>')
     _SKILLS_TREE_PREFIX = "skills/"
 
@@ -304,12 +304,13 @@ class KnowledgeSync(models.AbstractModel):
             return body, 0
         rewritten = 0
 
-        def knowledge_href(article_id):
-            return f'href="{self._article_url(article_id)}"'
+        def knowledge_href(article_id, fragment=""):
+            return f'href="{self._article_url(article_id)}{fragment}"'
 
         def replace_link(match):
             nonlocal rewritten
             original_href = match.group(1)
+            fragment = match.group(2) or ""
             if original_href.startswith(("http://", "https://")):
                 return match.group(0)
             # Decode before lookup. The map stores the path as it is on disk.
@@ -321,19 +322,19 @@ class KnowledgeSync(models.AbstractModel):
                     suffix = self._skills_tree_suffix(resolved)
                     if suffix and suffix in link_map:
                         rewritten += 1
-                        return knowledge_href(link_map[suffix])
+                        return knowledge_href(link_map[suffix], fragment)
                     return match.group(0)
                 resolved_lower = resolved.lower()
                 if resolved_lower in link_map:
                     rewritten += 1
-                    return knowledge_href(link_map[resolved_lower])
+                    return knowledge_href(link_map[resolved_lower], fragment)
             if href.lower() in link_map:
                 rewritten += 1
-                return knowledge_href(link_map[href.lower()])
+                return knowledge_href(link_map[href.lower()], fragment)
             skills_path = f"skills/{href}".lower()
             if skills_path in link_map:
                 rewritten += 1
-                return knowledge_href(link_map[skills_path])
+                return knowledge_href(link_map[skills_path], fragment)
             if excluded_lower:
                 candidates = {href.lower(), skills_path}
                 if resolved_lower:

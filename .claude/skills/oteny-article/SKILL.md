@@ -78,18 +78,31 @@ user moved into the workspace is a workspace article and is copied.
 - `views/oteny_article_views.xml`: list, form (`js_class="oteny_article_form"`),
   search, the window action `action_oteny_article`, the server action
   `action_oteny_article_home` of the menu.
+- `static/src/html_viewer_patch.js`: patches `HtmlViewer.prototype.retargetLink`
+  so fragment links (`href="#..."`) stay in the same tab. Odoo's
+  `getLinksToRetarget` only excludes the current origin and leading `/`, so it
+  otherwise gives `#anchor` links `target="_blank"`.
 - `static/src/article_form/article_form_view.js`: `ArticleFormController`.
-  `openArticle(resId)` saves a dirty record, then calls
-  `model.load({ resId, resIds: [resId] })`, so the URL follows. It replaces the
+  `openArticle(resId, anchor)` saves a dirty record, then calls
+  `model.load({ resId, resIds: [resId] })`, so the URL follows. `onBodyClick`
+  intercepts plain left clicks on links inside the article body (outside
+  `[contenteditable]`): same-page `#anchor` links scroll the matching `id`,
+  `data-heading-link-id`, or `a[name]` element into view inside the sheet's
+  scrollable container and update the URL hash via `history.replaceState`;
+  cross-article links (`/odoo/action-oteny_article.action_oteny_article/<id>`,
+  `/knowledge/article/<id>`, or same-action URLs, with or without `#anchor`)
+  open the target article in place via `openArticle`. `onMounted` and
+  `hashchange` scroll to the URL hash outside dialogs. It replaces the
   pager with `usePager(() => null)` and sets `env.formWide` to `undefined`
   for its children, which hides the wide or narrow toggle of
   [oteny-shortcut](../oteny-shortcut/references/form-wide-toggle.md). A save
   bumps `sidebar.version`, and the column reloads the tree. `sidebar.open`
   shows the drawer on a phone; `toggleSidebar()` opens or closes it, and
   `openArticle()` closes it first. When the form has drawn an article that
-  `openArticle()` loaded, `onPatched` scrolls its page to the top
-  (`closestScrollableY` from the sheet). It does not run when the form mounts,
-  because Odoo restores a saved scroll position on a breadcrumb back.
+  `openArticle()` loaded, `onPatched` scrolls to the requested anchor or to the
+  top (`closestScrollableY` from the sheet). It does not run when the form
+  mounts without a hash, because Odoo restores a saved scroll position on a
+  breadcrumb back.
 - `static/src/article_form/article_sidebar.js`: `ArticleSidebar`,
   `buildArticleTree()`, and `searchTerms()`. The tree is one `search_read` of
   all articles; title matching checks every whitespace-separated keyword on

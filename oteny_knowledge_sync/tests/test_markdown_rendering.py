@@ -71,3 +71,27 @@ class TestMarkdownRendering(BaseCase):
         self.assertIn("and &lt;br&gt;", html)
         self.assertIn('<pre class="mermaid">', html)
         self.assertIn("&lt;br/&gt;", html)
+
+    def test_headings_get_github_style_ids(self):
+        """Headings receive GitHub-style slug ids, with numeric suffixes on duplicates."""
+        from odoo.tools import html_sanitize
+
+        html = markdown_to_html(
+            "# Commercial Register Extract — User Guide (Example)\n\n"
+            "## Supported countries, real document formats, and pitfalls\n\n"
+            "### Half-Hour Rounding (`_compute_billable_overtime_hours`)\n\n"
+            "### AÜG Compliance\n\n"
+            "## Summary\n\n"
+            "## Summary\n"
+        )
+        self.assertIn('<h1 id="commercial-register-extract--user-guide-example">', html)
+        self.assertIn('<h2 id="supported-countries-real-document-formats-and-pitfalls">', html)
+        self.assertIn('<h3 id="half-hour-rounding-_compute_billable_overtime_hours">', html)
+        self.assertIn('<h3 id="aüg-compliance">', html)
+        self.assertIn('<h2 id="summary">Summary</h2>', html)
+        self.assertIn('<h2 id="summary-1">Summary</h2>', html)
+
+        # Odoo's HTML sanitizer must keep the heading id attributes intact.
+        sanitized = html_sanitize(html)
+        self.assertIn('id="supported-countries-real-document-formats-and-pitfalls"', sanitized)
+        self.assertIn('id="summary-1"', sanitized)

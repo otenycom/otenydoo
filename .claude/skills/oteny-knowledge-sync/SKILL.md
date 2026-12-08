@@ -39,7 +39,7 @@ The skill sync feature automatically publishes skill documentation to the Odoo K
 5. **Hierarchy**: SKILL.md becomes the parent article for its directory; other `.md` files in the same directory become children of that SKILL.md article. Subdirectories recurse with the SKILL.md article as parent.
 6. **Sorting**: Assigns sequence numbers for alphabetical display
 7. **User Membership**: Adds all active internal users to root article
-8. **Link Rewriting**: `.md` hrefs are converted to Knowledge article URLs (with the SPA navigation class) *inline while each article body is written*, using a path→article-id map of **every configured Knowledge root** (the article's own root last, so it wins a path collision). After every root has published, `_rewrite_internal_links` resolves forward references and sibling names that live in another root (for example a business article that still writes `../riverflow/SKILL.md`). In steady state every body is already final, so this pass changes nothing. A target that no configured root published still warns. The `../../otenydoo/.claude/skills/…` escape is not required; when an author already wrote it, the `skills/…` tail is looked up the same way.
+8. **Link Rewriting**: `.md` hrefs (with optional `#fragment` anchors) are converted to article URLs (`/odoo/action-oteny_article.action_oteny_article/<id>` plus any `#fragment`) *inline while each article body is written*, using a path→article-id map of **every configured Knowledge root** (the article's own root last, so it wins a path collision). After every root has published, `_rewrite_internal_links` resolves forward references and sibling names that live in another root (for example a business article that still writes `../riverflow/SKILL.md`). In steady state every body is already final, so this pass changes nothing. A target that no configured root published still warns. The `../../otenydoo/.claude/skills/…` escape is not required; when an author already wrote it, the `skills/…` tail is looked up the same way. `OdooHTMLRenderer.heading()` emits GitHub-style slug `id` attributes on headings (with `-1`, `-2` suffixes on duplicates) so `#anchor` links resolve to their headings.
 
 ### Performance (why it's fast on every upgrade)
 
@@ -178,7 +178,7 @@ The image folder's own catalog (`references/img/README.md`) sets `sync_to_knowle
 | `oteny_knowledge_sync/models/ir_module_module.py` | `_register_hook()` that triggers sync after an upgrade of any module under a configured root |
 | `oteny_knowledge_sync/models/knowledge_sync.py` | Main sync service (`oteny.knowledge.sync`) |
 | `oteny_knowledge_sync/models/knowledge_article.py` | Extends `knowledge.article` with tracking fields (`x_skill_root` per Knowledge tree) |
-| `oteny_knowledge_sync/tools/markdown_utils.py` | Markdown parsing and HTML conversion |
+| `oteny_knowledge_sync/tools/markdown_utils.py` | Markdown parsing, GitHub-style heading slug `id`s, and HTML conversion |
 | a consuming business's own `mermaid_viewer_patch.js` | Client-side mermaid.js rendering for `<pre class="mermaid">` blocks |
 
 ### Model Extensions

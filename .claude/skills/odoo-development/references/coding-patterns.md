@@ -973,7 +973,7 @@ field read-only; about 300 radar test lines kept working unchanged.
 
 ### Avoid write() and create() Overrides
 
-Instead of overriding `write()` or `create()`, use computed fields:
+Prefer declarative stored computes with `@api.depends(...)` over imperative `create()`, `write()`, or `unlink()` triggers whenever possible:
 
 ```python
 # Avoid: Overriding write
@@ -994,6 +994,8 @@ def _compute_related_state(self):
     for record in self:
         record.related_state = self._determine_related_state()
 ```
+
+When a wide foreign key would fan out across too many unrelated rows (for example `riverflow.service.site_id` spans tens of thousands of closed log-entry services while only a handful of open ship coordination services need to react), introduce a **sparse stored computed FK** (`index="btree_not_null"`, populated only for the narrow active subset — such as `coordination_site_id` on open ship coordination services or `partner_id` on `res.partner` services) paired with a plain inverse `One2many` dependency handle (not shown in views, no domain). That keeps the dependency graph 100% declarative across `create`, `write`, archive, and `unlink` with bounded fan-out and zero imperative refresh hooks (Ries, 08-Dec-2026).
 
 ### Stored FK computes: guard the assignment, never the reader
 
@@ -1500,6 +1502,14 @@ Applied in: crewradar_cuneus_sign `_compute_a1_anchor_warnings`
 not, skipping if blank, validating if present"). The reverse case is still
 open there: `_compute_wp_employer_contract_warnings` treats an absent
 `nebenbestimmungen_employer` as "names no employer".
+
+### User Feedback Channels: No Ephemeral Chatter, Avoid Toasts and Ad-Hoc Banners
+
+Choose the feedback channel that matches the lifetime of the information (Ries, 08-Dec-2026):
+
+- **Never use chatter (`message_post`) for ephemeral situations.** Chatter is a permanent audit log of completed events (for example an uploaded document's parsed summary or a recorded state transition). Do not post chatter notes for transient blockers, skipped buttons, or missing master data — those clutter history permanently and stay behind even after the user fixes the issue.
+- **Discourage toasts (`display_notification`).** Toasts disappear automatically and are too easy to miss. Use persistent, reactive UI (check results, status/note columns) for ongoing states, and raise a blocking `UserError` modal when a user clicks an action that cannot proceed.
+- **Discourage ad-hoc banners (`alert-warning` / `alert-success`).** Do not add one-off alert divs to forms or wizards whenever a standardized generic mechanism is available — surface ongoing issues through reactive `riverflow.check.result` rows, existing list status/note columns (such as `riverflow.service.tracked.group.status_note`), or standard read-only comparison fields.
 
 ## XML View Patterns
 

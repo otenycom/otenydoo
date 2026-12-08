@@ -19,7 +19,7 @@ Development patterns and best practices for Odoo 19 addons in this workspace. Th
 Key patterns to follow:
 
 1. **Use Odoo 19 syntax**: `<list />` not `<tree />`, no `<data />` wrapper unless `noupdate=1`
-2. **Compute methods**: Use `@api.depends()` for side effects, not `write()`/`create()` overrides
+2. **Compute methods**: Prefer declarative stored computes with `@api.depends()` (backed by sparse stored FKs where needed to bound fan-out) over `create()`/`write()`/`unlink()` triggers — see [Coding Patterns — Avoid write() and create() Overrides](references/coding-patterns.md#avoid-write-and-create-overrides)
 3. **Active records**: Always check `active` field explicitly when iterating models with archiving
 4. **Testing**: Use `--stop-after-init` flag, don't call `_compute` methods directly, prefer `setUpClass` over `setUp` for shared test data. In Crewradar-derived addons such as `crewradar_wilma`, `crewradar_cuneus_sign`, and `crewradar_creds`, every tagged test class should include the generic `crewradar` tag in addition to the module-specific tag, so `--test-tags=crewradar` runs the full Crewradar suite in one go. That convention is a convenience, not the deploy gate: the gate runs the tag of every module in `.vscode/settings.json` → `odoo.installModules`, so a class in a non-Crewradar addon (`riverflow`, `oteny_audit`) gates a deploy through its own addon tag and must not be given a `crewradar` tag it does not deserve
 5. **Readability first**: Favor readability over conciseness or clever idioms
@@ -31,6 +31,7 @@ Key patterns to follow:
 11. **New fields on `noupdate="1"` data**: Put the field on the canonical `<record>` for fresh installs; use a **post-migrate** for existing DBs — a follow-up XML file with `noupdate="0"` does not reliably update rows when `ir.model.data.noupdate` is already true. See [XML data and `noupdate`](references/xml-data-noupdate.md)
 12. **Notebook tab toolbars**: List tabs use solid buttons in a `d-flex align-items-center gap-2 mb-3` wrapper — `btn btn-primary` for the one Add/New action, `btn btn-secondary` for Full Screen (N) and navigation — never `oe_link`. Give each list tab a `Full Screen (N)` button that opens the tab's model as a filtered full list. See [XML Guidelines — Notebook Tab Toolbars](references/xml-guidelines.md#notebook-tab-toolbars-list-tabs)
 13. **`--dev xml` does not reload Python.** A form that Oops with `"model"."field" field is undefined` after a view edit usually means the arch on disk already names a new field while the running process still has the old `_fields`. Restart the process so `-u` loads the field. A live `button_immediate_upgrade` reuses the Python already in memory and does not fix it.
+14. **User feedback channels**: Never use chatter (`message_post`) for ephemeral situations, avoid toasts (`display_notification`), and avoid ad-hoc `alert-*` banners when standardized mechanisms (`riverflow.check.result`, status/note columns, or `UserError` modals) apply — see [Coding Patterns — User Feedback Channels](references/coding-patterns.md#user-feedback-channels-no-ephemeral-chatter-avoid-toasts-and-ad-hoc-banners).
 
 ## Module Structure
 

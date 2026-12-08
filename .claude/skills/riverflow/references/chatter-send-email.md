@@ -2,7 +2,8 @@
 
 *User guide and technical reference. Built 8 and 9-Nov-2026, merged on 9-Nov-2026 (otenydoo
 `main` `f71c1f1`, radar `dev` `8388b91e3`); Reply All label, signature on every reply and
-forward, and one-off Forward with full history added 7-Dec-2026. Design and decisions: plan
+forward, and one-off Forward with full history added 7-Dec-2026; forward side-conversation
+isolation across replies added 8-Dec-2026. Design and decisions: plan
 [chatter-send-message.md](../plans/chatter-send-message.md).*
 
 ## For users
@@ -34,7 +35,13 @@ out and what came back.
   file attachments from that history appear right below Subject as removable chips. A
   forward goes only to the recipients in "To": existing followers do not receive it, the
   forward recipients do not become followers, and unreviewed incoming e-mails stay
-  unreviewed.
+  unreviewed. When a forward recipient replies by e-mail, the reply lands on the same record
+  without notifying existing external followers (only internal staff followers and the
+  responsible team channel receive it) and without taking over the top-bar **Send Email**
+  button. Answer it with the inline **Reply All** button on that message: "To" holds only
+  that sender, existing followers receive nothing, the sender does not become a follower,
+  the incoming reply is marked as reviewed, and the whole forward side-conversation stays
+  out of any later **Forward** of the main thread.
 - **To a colleague:** write a Log note with an @mention.
 - A **credential** shows only Log note. An **invoice** keeps Odoo's Send message.
 - The e-mail screen refuses a send to yourself alone and a recipient without an e-mail
@@ -52,13 +59,17 @@ out and what came back.
   and `res.partner` return `"send_email"`, `rivercreds.credential` `"note_only"`. The chatter
   asks for it with the request list key `riverflowEmailMode`
   (`models/mail_thread_send_email.py`, `_thread_to_store`).
-- **The button:** `action_riverflow_send_email()`. The e-mail transitions are the form's
-  transition buttons whose action has `sends_email` set, so the chatter follows the header's
-  bot rules and hiding. One transition opens at once; more open
-  `riverflow.send.email.choice`. None: the Reply All screen on the newest non-forward
-  message of `_riverflow_sent_emails()` (a Discussions message whose `partner_ids` hold a
-  contact that is not staff, `_riverflow_outside_contacts`, with
-  `is_riverflow_forward=False`), else `_riverflow_email_service_action()`.
+- **The button:** `action_riverflow_send_email()`. Incoming replies to a one-off forward
+  (`is_riverflow_forward=True`) are skipped so **Send Email** stays on the main conversation
+  (while incoming forward replies stay in `riverflowIncomingEmailIds` for inline **Reply
+  All**). The e-mail transitions are the form's transition buttons whose action has
+  `sends_email` set, so the chatter follows the header's bot rules and hiding. One
+  transition opens at once; more open `riverflow.send.email.choice`. None: the Reply All
+  screen on the newest non-forward message of `_riverflow_sent_emails()` (a Discussions
+  message whose `partner_ids` hold a contact that is not staff,
+  `_riverflow_outside_contacts`, with `is_riverflow_forward=False`), else
+  `_riverflow_email_service_action()`. `_riverflow_has_email_conversation()` also skips
+  forward messages.
 - **The Send Email service:** the transition `riverflow.trans_se_3` in the create mode of the
   transition wizard, with the action context of the Start transition `riverflow.trans_se_1`
   (crewradar sets the template Blank Email there). On a service the new service is a child
@@ -76,13 +87,32 @@ out and what came back.
     extra note above the history.
   - *Reply All:* "To" is the author, `partner_ids` and the known incoming To and Cc, without
     staff and the writer. Posts with `mail_post_autofollow=True`, `parent_id`, and marks
-    incoming e-mails up to that message reviewed.
+    incoming e-mails up to that message reviewed. When `parent_message_id.is_riverflow_forward`
+    is `True`, "To" holds only `author_id` (outside contacts, excluding the writer) for
+    outside-authored replies — ignoring `partner_ids` and incoming To/Cc — or `partner_ids`
+    when staff replies directly on their own sent forward; `action_send` posts one-off with
+    `parent_id`, `notify_skip_followers=True`, `mail_post_autofollow=False`,
+    `mail_create_nosubscribe=True`, `mail_post_autofollow_author_skip=True`, and
+    `is_riverflow_forward=True`, and still calls `_riverflow_mark_reviewed_up_to()`.
+  - *Forward side-conversation isolation (`models/mail_thread_send_email.py`):*
+    `mail.thread._message_create` propagates `is_riverflow_forward=True` onto any
+    non-internal `email`, `comment`, or `email_outgoing` reply whose `parent_id` carries
+    `is_riverflow_forward=True` (incoming e-mail replies match the forwarded `mail.message`
+    through `_get_parent_message`). `_message_compute_parent_id` skips forward messages on
+    flat-thread fallbacks (no explicit `parent_id`), so later transitions, Log notes, and
+    separate forwards never attach under an earlier forward chain. `_notify_get_recipients`
+    drops followers with `share=True` that are not in explicit `partner_ids` when
+    `is_riverflow_forward=True` and `notify_skip_followers` is not set, so incoming forward
+    replies reach internal staff followers and the responsible team channel without leaking
+    to existing external followers. `_notify_by_email_get_base_mail_values` isolates
+    `References` headers per forward chain (at most 3 forward-chain `parent_id` ancestors
+    plus the message) and excludes forward message IDs from main-thread `References`.
   - *Forward:* "To" starts empty; `body` holds the signature plus all public incoming and
     sent e-mails up to the clicked message newest-first (`_riverflow_forward_history`,
-    skipping earlier one-off forwards unless that forward itself was clicked, and stripping
-    nested reply quotes via `_strip_nested_quotes`); `attachment_ids` pre-fills non-inline
-    attachments from that history (`_riverflow_forward_attachments`, skipping images
-    referenced by `/web/image/<id>` in the message HTML). Posts one-off with
+    skipping earlier one-off forwards and their reply chains unless that message itself was
+    clicked, and stripping nested reply quotes via `_strip_nested_quotes`); `attachment_ids`
+    pre-fills non-inline attachments from that history (`_riverflow_forward_attachments`,
+    skipping images referenced by `/web/image/<id>` in the message HTML). Posts one-off with
     `notify_skip_followers=True`, `mail_post_autofollow=False`,
     `mail_create_nosubscribe=True`, `mail_post_autofollow_author_skip=True`, and
     `mail.message.is_riverflow_forward=True` (whitelisted in

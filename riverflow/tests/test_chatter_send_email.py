@@ -13,6 +13,8 @@
 - A contact's Send Email service goes on its top-level contact (§ 5 D).
 """
 
+from datetime import timedelta
+
 from odoo.addons.mail.tools.discuss import Store
 from odoo.exceptions import UserError
 from odoo.tests import tagged
@@ -502,6 +504,398 @@ class TestChatterSendEmail(TransactionCase):
         reply = self.env["riverflow.mail.reply.wizard"].with_user(admin).browse(send_email_action["res_id"])
         self.assertEqual(reply.parent_message_id, order_msg, "Send Email skips the one-off forward")
         self.assertEqual(reply.recipient_partner_ids, self.client)
+
+    # ---- forward side-conversation replies (BC 10586847023) --------------------------
+
+    def _raw_reply_email(self, sender, in_reply_to, subject, body, cc=None, message_id=None, references=None):
+        """Build a minimal RFC2822 e-mail reply to feed into mail.thread.message_process."""
+        lines = [
+            f"From: {sender.email_formatted}",
+            "To: catchall@company.example",
+        ]
+        if cc:
+            lines.append(f"Cc: {cc}")
+        lines.extend(
+            [
+                f"Subject: {subject}",
+                f"Message-ID: {message_id or f'<reply-{id(body)}@external.example>'}",
+                f"In-Reply-To: {in_reply_to}",
+                f"References: {references or in_reply_to}",
+                "Content-Type: text/plain; charset=utf-8",
+                "",
+                body,
+            ]
+        )
+        return "\r\n".join(lines)
+
+    def test_forward_reply_propagates_flag_skips_external_followers_and_replies_only_to_sender(self):
+        admin = self.env.ref("base.user_admin")
+        ronald = self.env["res.partner"].create({"name": "Ronald Manila", "email": "ronald@agency.example"})
+        staff_follower = self._staff("ops.follower")
+        team_channel = self.env["discuss.channel"].create({"name": "Ops Forward Test Channel"})
+        team = self.env["riverflow.team"].create(
+            {"name": "Ops Forward Team", "discuss_channel_id": team_channel.id}
+        )
+        service = self._service(self.state_quiet).with_user(admin)
+        service.responsible_team_id = team.partner_id
+        service.message_subscribe(partner_ids=(self.client | self.agent | staff_follower.partner_id).ids)
+
+        operations = self._staff("ops.main")
+        m1 = service.with_context(mail_notify_force_send=False).message_post(
+            message_type="email",
+            subtype_xmlid="mail.mt_comment",
+            author_id=operations.partner_id.id,
+            subject="Taxi order",
+            body="<p>Pick-up at 08:30.</p>",
+            partner_ids=self.client.ids,
+        )
+
+        # Forward m1 one-off to Ronald.
+        fwd_action = service.action_riverflow_forward(m1.id)
+        fwd = self.env["riverflow.mail.reply.wizard"].with_user(admin).with_context(
+            mail_notify_force_send=False
+        ).browse(fwd_action["res_id"])
+        fwd.recipient_partner_ids = [(6, 0, ronald.ids)]
+        fwd.action_send()
+        forwarded = service.message_ids.filtered(lambda m: m.is_riverflow_forward)
+        self.assertEqual(len(forwarded), 1)
+        fwd_mail = self.env["mail.mail"].search([("mail_message_id", "=", forwarded.id)])
+        self.assertEqual(fwd_mail.references, forwarded.message_id, "Forward starts its own References chain")
+        self.assertNotIn(m1.message_id, fwd_mail.references or "")
+
+        # Ronald replies by e-mail (also CC'ing agent) via the real mail gateway.
+        channel_count_before = len(team_channel.message_ids)
+        raw_reply = self._raw_reply_email(
+            ronald,
+            in_reply_to=forwarded.message_id,
+            subject="Re: Fwd: Taxi order",
+            body="Thanks, what is his cabin number?",
+            cc=self.agent.email_formatted,
+            message_id="<ronald-reply-1@agency.example>",
+        )
+        routed_id = (
+            self.env["mail.thread"]
+            .with_context(mail_notify_force_send=False)
+            .message_process(None, raw_reply)
+        )
+        self.assertEqual(routed_id, service.id)
+
+        r1 = service.message_ids.filtered(lambda m: m.message_id == "<ronald-reply-1@agency.example>")
+        self.assertEqual(len(r1), 1)
+        self.assertEqual(r1.parent_id, forwarded)
+        self.assertTrue(r1.is_riverflow_forward, "Incoming reply to a forward inherits is_riverflow_forward")
+        self.assertIn(r1.id, self._thread_values(service)["riverflowIncomingEmailIds"])
+        self.assertEqual(service.unreviewed_message_count, 1)
+        self.assertNotIn(ronald, service.message_partner_ids)
+        # External followers must not be notified; internal staff follower and team channel must be.
+        notified_partners = r1.notification_ids.mapped("res_partner_id")
+        self.assertNotIn(self.client, notified_partners, "External follower must not receive forward reply")
+        self.assertNotIn(self.agent, notified_partners)
+        self.assertIn(staff_follower.partner_id, notified_partners, "Internal follower receives forward reply")
+        self.assertEqual(
+            len(team_channel.message_ids),
+            channel_count_before + 1,
+            "Responsible team channel receives forward reply",
+        )
+
+        # Top-bar Send Email skips the incoming forward reply and stays on the main thread.
+        send_email_action = service.action_riverflow_send_email()
+        main_reply = self.env["riverflow.mail.reply.wizard"].with_user(admin).browse(send_email_action["res_id"])
+        self.assertEqual(main_reply.parent_message_id, m1, "Send Email skips incoming forward replies")
+        self.assertEqual(main_reply.recipient_partner_ids, self.client)
+
+        # Even on a state with an e-mail transition, an incoming forward reply does not hijack Send Email.
+        service_with_transition = self._service(self.state_one).with_user(admin)
+        m_trans = self._sent_email(service_with_transition, operations.partner_id, self.client, subject="Permit")
+        fwd_t = self.env["riverflow.mail.reply.wizard"].with_user(admin).browse(
+            service_with_transition.action_riverflow_forward(m_trans.id)["res_id"]
+        )
+        fwd_t.recipient_partner_ids = [(6, 0, ronald.ids)]
+        fwd_t.action_send()
+        fwd_t_msg = service_with_transition.message_ids.filtered(lambda m: m.is_riverflow_forward)
+        self.env["mail.thread"].message_process(
+            None,
+            self._raw_reply_email(
+                ronald,
+                in_reply_to=fwd_t_msg.message_id,
+                subject="Re: Fwd: Permit",
+                body="Checking status",
+                message_id="<ronald-trans-reply@agency.example>",
+            ),
+        )
+        trans_action = service_with_transition.action_riverflow_send_email()
+        self.assertEqual(
+            trans_action["context"]["transition_id"],
+            self.trans_one.id,
+            "Send Email keeps the state's e-mail transition when only a forward reply came in",
+        )
+
+        # Inline Reply All on Ronald's reply addresses ONLY Ronald, skips followers, and marks reviewed.
+        reply_action = service.action_riverflow_reply(r1.id)
+        reply = self.env["riverflow.mail.reply.wizard"].with_user(admin).with_context(
+            mail_notify_force_send=False
+        ).browse(reply_action["res_id"])
+        self.assertEqual(
+            reply.recipient_partner_ids,
+            ronald,
+            "Reply on a forward reply fills To with only that sender, ignoring Cc/other partners",
+        )
+        reply.body = f"<p>Cabin 4, arriving at 08:30.</p>{reply.body}"
+        reply.action_send()
+
+        r2 = service.message_ids.filtered(lambda m: m.parent_id == r1)
+        self.assertEqual(len(r2), 1)
+        self.assertTrue(r2.is_riverflow_forward)
+        self.assertEqual(r2.partner_ids, ronald)
+        self.assertEqual(
+            r2.notification_ids.mapped("res_partner_id"),
+            ronald,
+            "Reply on a forward reply must notify only that sender, never existing followers",
+        )
+        self.assertNotIn(ronald, service.message_partner_ids, "Sender must not become a follower")
+        self.assertEqual(service.unreviewed_message_count, 0, "Reply still marks the incoming reply reviewed")
+        r2_mail = self.env["mail.mail"].search([("mail_message_id", "=", r2.id)])
+        self.assertIn(forwarded.message_id, r2_mail.references)
+        self.assertIn(r1.message_id, r2_mail.references)
+        self.assertIn(r2.message_id, r2_mail.references)
+        self.assertNotIn(m1.message_id, r2_mail.references)
+
+        # Ronald replies a second time to staff's reply: stays in the forward side-conversation.
+        # Move review time 1 second earlier because PostgreSQL create_date stays fixed within
+        # a single test transaction.
+        service.last_external_message_review_time = r1.create_date - timedelta(seconds=1)
+        raw_reply_2 = self._raw_reply_email(
+            ronald,
+            in_reply_to=r2.message_id,
+            subject="Re: Fwd: Taxi order",
+            body="Noted, thanks!",
+            message_id="<ronald-reply-2@agency.example>",
+        )
+        self.env["mail.thread"].with_context(mail_notify_force_send=False).message_process(None, raw_reply_2)
+        r3 = service.message_ids.filtered(lambda m: m.message_id == "<ronald-reply-2@agency.example>")
+        self.assertEqual(r3.parent_id, r2)
+        self.assertTrue(r3.is_riverflow_forward)
+        self.assertNotIn(self.client, r3.notification_ids.mapped("res_partner_id"))
+        self.assertEqual(service.unreviewed_message_count, 2)
+
+    def test_forward_side_conversation_excluded_from_later_main_forward_and_main_posts(self):
+        admin = self.env.ref("base.user_admin")
+        ronald = self.env["res.partner"].create({"name": "Ronald Manila", "email": "ronald@agency.example"})
+        service = self._service(self.state_quiet).with_user(admin)
+        service.message_subscribe(partner_ids=self.client.ids)
+        operations = self._staff("ops.thread")
+
+        att_main = self.env["ir.attachment"].create(
+            {"name": "main.pdf", "raw": b"%PDF-1.4 main", "res_model": service._name, "res_id": service.id}
+        )
+        m1 = service.with_context(mail_notify_force_send=False).message_post(
+            message_type="email",
+            subtype_xmlid="mail.mt_comment",
+            author_id=operations.partner_id.id,
+            subject="Flight order",
+            body="<p>Main order 1028 EUR</p>",
+            partner_ids=self.client.ids,
+            attachment_ids=att_main.ids,
+        )
+
+        # Forward m1 to Ronald with a side-conversation attachment, Ronald replies, staff replies back.
+        att_fwd_extra = self.env["ir.attachment"].create(
+            {"name": "manila-note.pdf", "raw": b"%PDF-1.4 manila", "res_model": service._name, "res_id": service.id}
+        )
+        fwd = self.env["riverflow.mail.reply.wizard"].with_user(admin).browse(
+            service.action_riverflow_forward(m1.id)["res_id"]
+        )
+        fwd.recipient_partner_ids = [(6, 0, ronald.ids)]
+        fwd.attachment_ids = [(4, att_fwd_extra.id)]
+        fwd.body = f"<p>FYI Ronald side note</p>{fwd.body}"
+        fwd.action_send()
+        f1 = service.message_ids.filtered(lambda m: m.is_riverflow_forward)
+
+        att_r1 = self.env["ir.attachment"].create(
+            {"name": "ronald-scan.pdf", "raw": b"%PDF-1.4 ronald", "res_model": service._name, "res_id": service.id}
+        )
+        r1 = service.with_user(self.env.ref("base.user_root")).message_post(
+            message_type="email",
+            subtype_xmlid="mail.mt_comment",
+            author_id=ronald.id,
+            parent_id=f1.id,
+            subject="Re: Fwd: Flight order",
+            body="<p>Ronald private question</p>",
+            attachment_ids=att_r1.ids,
+        ).with_user(admin)
+        self.assertTrue(r1.is_riverflow_forward)
+
+        reply = self.env["riverflow.mail.reply.wizard"].with_user(admin).browse(
+            service.action_riverflow_reply(r1.id)["res_id"]
+        )
+        reply.body = f"<p>Private answer to Ronald</p>{reply.body}"
+        reply.action_send()
+        r2 = service.message_ids.filtered(lambda m: m.parent_id == r1)
+        self.assertTrue(r2.is_riverflow_forward)
+
+        # A subsequent main-thread post (no explicit parent_id, like a transition e-mail) and
+        # a Log note must attach to the main thread, NOT to r2, and must keep clean References.
+        m2 = service.with_context(mail_notify_force_send=False).message_post(
+            message_type="email",
+            subtype_xmlid="mail.mt_comment",
+            author_id=operations.partner_id.id,
+            subject="Flight order",
+            body="<p>Main follow-up to client</p>",
+            partner_ids=self.client.ids,
+        )
+        self.assertEqual(m2.parent_id, m1, "Main-thread post must not parent onto a forward reply")
+        self.assertFalse(m2.is_riverflow_forward)
+        m2_mail = self.env["mail.mail"].search([("mail_message_id", "=", m2.id)])
+        self.assertIn(m1.message_id, m2_mail.references)
+        self.assertNotIn(f1.message_id, m2_mail.references)
+        self.assertNotIn(r1.message_id, m2_mail.references)
+        self.assertNotIn(r2.message_id, m2_mail.references)
+
+        note = service.message_post(body="<p>Internal note</p>", message_type="comment", subtype_xmlid="mail.mt_note")
+        self.assertEqual(note.parent_id, m2)
+        self.assertFalse(note.is_riverflow_forward)
+
+        # A later Forward of the main thread (m2) leaves out the entire forward side-conversation.
+        later_fwd = self.env["riverflow.mail.reply.wizard"].with_user(admin).browse(
+            service.action_riverflow_forward(m2.id)["res_id"]
+        )
+        self.assertIn("Main order 1028 EUR", later_fwd.body)
+        self.assertIn("Main follow-up to client", later_fwd.body)
+        self.assertNotIn("FYI Ronald side note", later_fwd.body)
+        self.assertNotIn("Ronald private question", later_fwd.body)
+        self.assertNotIn("Private answer to Ronald", later_fwd.body)
+        self.assertEqual(later_fwd.attachment_ids, att_main)
+        self.assertNotIn(att_fwd_extra, later_fwd.attachment_ids)
+        self.assertNotIn(att_r1, later_fwd.attachment_ids)
+
+    def test_reply_on_sent_forward_and_independent_forwards_stay_isolated(self):
+        admin = self.env.ref("base.user_admin")
+        ronald = self.env["res.partner"].create({"name": "Ronald Manila", "email": "ronald@agency.example"})
+        skipper = self.env["res.partner"].create({"name": "Skipper Alt", "email": "skipper.alt@ship.example"})
+        service = self._service(self.state_quiet).with_user(admin)
+        service.message_subscribe(partner_ids=self.client.ids)
+        operations = self._staff("ops.fwd")
+
+        m1 = service.with_context(mail_notify_force_send=False).message_post(
+            message_type="email",
+            subtype_xmlid="mail.mt_comment",
+            author_id=operations.partner_id.id,
+            subject="Schedule",
+            body="<p>Boarding at 10:00.</p>",
+            partner_ids=self.client.ids,
+        )
+
+        # Forward 1 to Ronald.
+        fwd1 = self.env["riverflow.mail.reply.wizard"].with_user(admin).with_context(
+            mail_notify_force_send=False
+        ).browse(service.action_riverflow_forward(m1.id)["res_id"])
+        fwd1.recipient_partner_ids = [(6, 0, ronald.ids)]
+        fwd1.action_send()
+        f1 = service.message_ids.filtered(lambda m: m.is_riverflow_forward)
+
+        # Forward 2 to Skipper: must not link under Forward 1.
+        fwd2 = self.env["riverflow.mail.reply.wizard"].with_user(admin).with_context(
+            mail_notify_force_send=False
+        ).browse(service.action_riverflow_forward(m1.id)["res_id"])
+        fwd2.recipient_partner_ids = [(6, 0, skipper.ids)]
+        fwd2.action_send()
+        f2 = service.message_ids.filtered(lambda m: m.is_riverflow_forward and m != f1)
+        self.assertEqual(f2.parent_id, m1)
+        f2_mail = self.env["mail.mail"].search([("mail_message_id", "=", f2.id)])
+        self.assertEqual(f2_mail.references, f2.message_id)
+        self.assertNotIn(f1.message_id, f2_mail.references)
+
+        # Clicking Reply All directly on staff's sent forward f1 still addresses Ronald one-off.
+        reply_f1 = self.env["riverflow.mail.reply.wizard"].with_user(admin).browse(
+            service.action_riverflow_reply(f1.id)["res_id"]
+        )
+        self.assertEqual(reply_f1.recipient_partner_ids, ronald)
+        reply_f1.body = f"<p>Also adding the pier number.</p>{reply_f1.body}"
+        reply_f1.action_send()
+        follow = service.message_ids.filtered(lambda m: m.parent_id == f1)
+        self.assertTrue(follow.is_riverflow_forward)
+        self.assertEqual(follow.notification_ids.mapped("res_partner_id"), ronald)
+        self.assertNotIn(ronald, service.message_partner_ids)
+
+    def test_forward_reply_from_unknown_sender_and_colleague_mailbox(self):
+        admin = self.env.ref("base.user_admin")
+        ronald = self.env["res.partner"].create({"name": "Ronald Manila", "email": "ronald@agency.example"})
+        colleague = self._staff("ops.mailbox")
+        service = self._service(self.state_quiet).with_user(admin)
+        service.message_subscribe(partner_ids=(self.client | colleague.partner_id).ids)
+
+        m1 = service.with_context(mail_notify_force_send=False).message_post(
+            message_type="email",
+            subtype_xmlid="mail.mt_comment",
+            author_id=colleague.partner_id.id,
+            subject="Crew change",
+            body="<p>Main thread</p>",
+            partner_ids=self.client.ids,
+        )
+        fwd = self.env["riverflow.mail.reply.wizard"].with_user(admin).browse(
+            service.action_riverflow_forward(m1.id)["res_id"]
+        )
+        fwd.recipient_partner_ids = [(6, 0, ronald.ids)]
+        fwd.action_send()
+        f1 = service.message_ids.filtered(lambda m: m.is_riverflow_forward)
+
+        # Reply from an unknown address (no res.partner match): still tagged forward, never
+        # notifies external follower, and Reply All leaves To empty instead of leaking Cc.
+        raw_unknown = "\r\n".join(
+            [
+                "From: Mystery Skipper <mystery.skipper@external.example>",
+                "To: catchall@company.example",
+                f"Cc: {self.agent.email_formatted}",
+                "Subject: Re: Fwd: Crew change",
+                "Message-ID: <unknown-fwd-reply@external.example>",
+                f"In-Reply-To: {f1.message_id}",
+                f"References: {f1.message_id}",
+                "Content-Type: text/plain; charset=utf-8",
+                "",
+                "Received on my private address.",
+            ]
+        )
+        self.env["mail.thread"].with_context(mail_notify_force_send=False).message_process(None, raw_unknown)
+        r_unknown = service.message_ids.filtered(lambda m: m.message_id == "<unknown-fwd-reply@external.example>")
+        self.assertTrue(r_unknown.is_riverflow_forward)
+        self.assertFalse(r_unknown.author_id)
+        self.assertNotIn(self.client, r_unknown.notification_ids.mapped("res_partner_id"))
+        self.assertIn(colleague.partner_id, r_unknown.notification_ids.mapped("res_partner_id"))
+        reply_unknown = self.env["riverflow.mail.reply.wizard"].with_user(admin).browse(
+            service.action_riverflow_reply(r_unknown.id)["res_id"]
+        )
+        self.assertFalse(reply_unknown.recipient_partner_ids)
+
+        # Ronald replies, then a colleague replies to Ronald from their own mailbox: Ronald is
+        # explicitly notified (parent author) while existing external follower client is not.
+        self.env["mail.thread"].with_context(mail_notify_force_send=False).message_process(
+            None,
+            self._raw_reply_email(
+                ronald,
+                in_reply_to=f1.message_id,
+                subject="Re: Fwd: Crew change",
+                body="Checking details.",
+                message_id="<ronald-colleague-test@agency.example>",
+            ),
+        )
+        r_ronald = service.message_ids.filtered(lambda m: m.message_id == "<ronald-colleague-test@agency.example>")
+        self.env["mail.thread"].with_context(mail_notify_force_send=False).message_process(
+            None,
+            self._raw_reply_email(
+                colleague.partner_id,
+                in_reply_to=r_ronald.message_id,
+                subject="Re: Fwd: Crew change",
+                body="All confirmed, Ronald.",
+                message_id="<colleague-mailbox-reply@company.example>",
+            ),
+        )
+        r_colleague = service.message_ids.filtered(
+            lambda m: m.message_id == "<colleague-mailbox-reply@company.example>"
+        )
+        self.assertTrue(r_colleague.is_riverflow_forward)
+        notified = r_colleague.notification_ids.mapped("res_partner_id")
+        self.assertIn(ronald, notified, "Parent external author receives colleague mailbox reply")
+        self.assertNotIn(self.client, notified, "Existing external follower must not receive it")
 
     # ---- contacts --------------------------------------------------------------------
 

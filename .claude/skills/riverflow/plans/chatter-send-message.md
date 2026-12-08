@@ -17,7 +17,10 @@ Basecamp:
 7-Dec-2026) after Ries interviewed Kajal Raghoe (Operations NL): **Forward** with full
 e-mail history, **Reply All** label, and the full signature on every reply and forward
 (§ 11); test to-do
-[BC 10581384791](https://3.basecamp.com/5527227/buckets/38887735/todos/10581384791).*
+[BC 10581384791](https://3.basecamp.com/5527227/buckets/38887735/todos/10581384791).
+Follow-up built on 8-Dec-2026 in otenydoo `main`: replies in a forward
+side-conversation stay separate from the main thread (§ 12); Basecamp
+[BC 10586847023](https://3.basecamp.com/5527227/buckets/38887735/todos/10586847023).*
 
 ## 1. Why
 
@@ -669,3 +672,88 @@ away without opening `⋮`.
   `+31 181 712 314`, empty-reply refusal, 4-message newest-first history with nested quote
   stripped, only the 2 real PDFs pre-filled (no `image001..005`), chip removal + Cancel
   leaving the service's paperclip count at `7`, and zero console or server errors.
+
+
+## 12. Follow-up: Forward side-conversation stays separate across replies (8-Dec-2026, built)
+
+**Problem.** A one-off **Forward** (§ 11) goes only to its recipient, does not notify
+existing followers, and does not subscribe the recipient. When that recipient replies by
+e-mail, the reply lands on the same record through `In-Reply-To` / `References`. Before this
+change, two leaks happened:
+
+1. Odoo notified every existing external follower on the record as soon as the forward
+   recipient replied.
+2. When staff clicked **Reply All** on that reply, `riverflow.mail.reply.wizard` filled
+   **To** with all To/Cc partners, notified every existing follower, and subscribed the
+   forward recipient as a permanent follower. The incoming reply also hijacked the top-bar
+   **Send Email** button and appeared in later **Forward** histories of the main thread.
+
+**Decisions (built as recommended, Ries, 8-Dec-2026, BC 10586847023):**
+
+1. **Propagate `is_riverflow_forward = True` down the forward side-conversation.** In
+   `mail.thread._message_create`, any non-internal `email`, `comment`, or `email_outgoing`
+   message whose `parent_id` points to a message with `is_riverflow_forward = True` inherits
+   `is_riverflow_forward = True` (unless the caller explicitly sets `is_riverflow_forward`).
+   Because Odoo's `_get_parent_message` links incoming replies by `In-Reply-To` /
+   `References`, every round-trip reply in the forward side-conversation carries the flag.
+2. **Keep flat-thread fallback posts off forward side-conversations.** In
+   `mail.thread._message_compute_parent_id`, when no explicit `parent_id` is passed and
+   `_mail_flat_thread` picks a message with `is_riverflow_forward = True`, fall back to the
+   newest non-forward message on the record. Workflow e-mail transitions, Log notes, tracking
+   messages, and a second independent Forward therefore never attach under an earlier forward
+   side-conversation.
+3. **Skip existing external followers on incoming forward replies (open question 1: yes).**
+   In `mail.thread._notify_get_recipients`, when `is_riverflow_forward = True` and
+   `notify_skip_followers` is not set, drop followers with `share = True` that are not in the
+   explicit `partner_ids`. Internal staff followers (`share = False`) still receive the
+   reply, explicit recipients (such as the external parent author when a colleague replies
+   from their own mailbox) stay notified, and `riverflow.mail.thread.review.mixin` still
+   copies the incoming reply to the responsible team's Discuss channel and increments
+   `unreviewed_message_count`.
+4. **Top-bar Send Email skips incoming forward replies (open question 2: yes).**
+   `action_riverflow_send_email` filters `not m.is_riverflow_forward` on
+   `_riverflow_incoming_emails()` (as it already does on `_riverflow_sent_emails()`), and
+   `_riverflow_has_email_conversation` excludes forward messages. Top-bar **Send Email**
+   stays on the main conversation, while incoming forward replies remain in
+   `riverflowIncomingEmailIds` so staff answers them via the inline **Reply All** button on
+   that message.
+5. **Isolate `References` headers between the main thread and each forward chain.** In
+   `mail.thread._notify_by_email_get_base_mail_values`, a message with
+   `is_riverflow_forward = True` puts only its own forward-chain `parent_id` ancestors (up to
+   3) plus itself in `References`, and a main-thread message omits any forward-chain message
+   IDs. Mail clients thread each side-conversation cleanly, and replies whose `In-Reply-To` is
+   missing or rewritten by a mail relay still route to the right side.
+6. **Reply All on a forward-thread message stays one-off and marks reviewed.** In
+   `riverflow.mail.reply.wizard._riverflow_reply_recipients`, when
+   `message.is_riverflow_forward` is `True`, **To** holds only `message.author_id` (outside
+   contacts, without the writer) for outside-authored messages — ignoring `partner_ids` and
+   incoming `To`/`Cc` — or `message.partner_ids` when staff clicks **Reply All** directly on
+   their own sent forward. `action_send` posts with `parent_id`, `notify_skip_followers=True`,
+   `is_riverflow_forward=True`, `mail_post_autofollow=False`, `mail_create_nosubscribe=True`,
+   `mail_post_autofollow_author_skip=True`, and `email_add_signature=False`, and still calls
+   `_riverflow_mark_reviewed_up_to`.
+7. **Later Forward of the main thread excludes the side-conversation.** Because every reply
+   in the side-conversation carries `is_riverflow_forward = True`, `_riverflow_forward_history`
+   already excludes all of them (and their attachments) from any later Forward of a
+   main-thread message.
+
+**Built (8-Dec-2026, `riverflow` in `otenydoo`):**
+
+- `models/mail_thread_send_email.py`: `_message_compute_parent_id`, `_message_create`,
+  `_notify_get_recipients`, `_notify_by_email_get_base_mail_values`, `action_riverflow_send_email`
+  filter on incoming forwards, and `_riverflow_has_email_conversation` filter.
+- `wizards/riverflow_mail_reply_wizard.py`: forward-side-conversation recipient selection in
+  `_riverflow_reply_recipients` and one-off posting with `parent_id` and
+  `_riverflow_mark_reviewed_up_to` in `action_send`.
+- **Tests (`cr-test`):** 4 new tests in `riverflow/tests/test_chatter_send_email.py` (25
+  tests total in `test_chatter_send_email`, 0 failed); `/riverflow,hoot` ran 369 tests (156
+  HOOT tests, 487 assertions), 0 failed, 0 errors; `/rivercreds,/crewradar,/crewradar_creds,/crewradar_cuneus_sign`
+  ran 3,889 tests, 0 failed, 0 errors.
+- **Verification on `crmain` (8-Dec-2026, rolled-back shell dry run on service `41619`,
+  `Grevelingen | Balitaan | vluchtoptie`):** Forwarded to a non-follower external contact,
+  routed a reply through `mail.thread.message_process`, verified external follower
+  `Grevelingen` got no notification while internal follower `Ka Sin Hau` and the
+  `Operations NL` channel received it (`unreviewed_message_count` = `1`), verified top-bar
+  **Send Email** stayed on main message `104053`, verified inline **Reply All** sent only to
+  the forward recipient without subscribing them and cleared `unreviewed_message_count` to
+  `0`, and verified a later **Forward** of the main message excluded the side-conversation.

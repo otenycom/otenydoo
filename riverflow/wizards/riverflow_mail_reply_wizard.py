@@ -61,7 +61,11 @@ class RiverflowMailReplyWizard(models.TransientModel):
     Neither mode is a transition: the state and the deadline of the record stay as they are.
     - Reply All answers the sender and the recipients of the e-mail, posts the reply in the
       same thread, subscribes the recipients, and marks incoming e-mails up to the replied
-      one as reviewed.
+      one as reviewed. When replying to a message in a forward side-conversation
+      (`is_riverflow_forward`), To holds only that sender (or the forward's outside
+      recipients when replying to staff's own forward), delivery stays one-off without
+      notifying or adding followers, and incoming e-mails up to that message are still
+      marked as reviewed.
     - Forward starts with an empty To, includes the full public e-mail history and its real
       file attachments, posts one-off without notifying existing followers or adding new
       followers, and leaves unreviewed counts unchanged.
@@ -290,10 +294,19 @@ class RiverflowMailReplyWizard(models.TransientModel):
         it went to, the template's Cc included) and the known contacts in the To and Cc of an
         incoming e-mail. Staff, team contacts and the writer are left out: a colleague gets a
         Log note with an @mention (decision 5), and the writer is never a recipient
-        (decision 6)."""
+        (decision 6).
+
+        Inside a forward side-conversation (`is_riverflow_forward`), reply only to that
+        sender (never other To/Cc contacts or followers); when replying to staff's own
+        forwarded message, address its outside recipients."""
         Partner = self.env["res.partner"]
         if not message:
             return Partner
+        if message.is_riverflow_forward:
+            is_staff_author = bool(message.author_id.user_ids.filtered(lambda user: not user.share))
+            source = message.partner_ids if is_staff_author else message.author_id
+            candidates = self._riverflow_outside_contacts(source)
+            return self._riverflow_without_writer(candidates)
         emails = tools.email_split((message.incoming_email_to or "") + "," + (message.incoming_email_cc or ""))
         normalized = {tools.email_normalize(email) for email in emails} - {False}
         known = Partner
@@ -320,23 +333,27 @@ class RiverflowMailReplyWizard(models.TransientModel):
         uploads = self.attachment_ids.filtered(lambda a: a.res_model == self._name)
         uploads.write({"res_model": record._name, "res_id": record.id})
 
-        if self.mode == "forward":
+        is_one_off = self.mode == "forward" or self.parent_message_id.is_riverflow_forward
+        if is_one_off:
+            post_kwargs = {
+                "message_type": "email",
+                "subtype_xmlid": "mail.mt_comment",
+                "subject": self.subject,
+                "body": self.body,
+                "partner_ids": self.recipient_partner_ids.ids,
+                "attachment_ids": self.attachment_ids.ids,
+                "email_add_signature": False,
+                "notify_skip_followers": True,
+                "is_riverflow_forward": True,
+            }
+            if self.mode == "reply":
+                post_kwargs["parent_id"] = self.parent_message_id.id
             record.with_context(
                 mail_post_autofollow=False,
                 mail_create_nosubscribe=True,
                 mail_post_autofollow_author_skip=True,
                 email_notification_allow_footer=False,
-            ).message_post(
-                message_type="email",
-                subtype_xmlid="mail.mt_comment",
-                subject=self.subject,
-                body=self.body,
-                partner_ids=self.recipient_partner_ids.ids,
-                attachment_ids=self.attachment_ids.ids,
-                email_add_signature=False,
-                notify_skip_followers=True,
-                is_riverflow_forward=True,
-            )
+            ).message_post(**post_kwargs)
         else:
             record.with_context(
                 mail_post_autofollow=True,
@@ -352,6 +369,7 @@ class RiverflowMailReplyWizard(models.TransientModel):
                 attachment_ids=self.attachment_ids.ids,
                 email_add_signature=False,
             )
+        if self.mode == "reply":
             self._riverflow_mark_reviewed_up_to(record, self.parent_message_id)
         return {"type": "ir.actions.act_window_close"}
 

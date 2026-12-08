@@ -82,7 +82,7 @@ class RiverflowMailReplyWizard(models.TransientModel):
     res_model = fields.Char(required=True, readonly=True)
     res_id = fields.Many2oneReference(model_field="res_model", required=True, readonly=True)
     parent_message_id = fields.Many2one("mail.message", string="E-mail", required=True, readonly=True)
-    parent_message_body = fields.Html(related="parent_message_id.body", string="E-mail")
+    parent_message_body = fields.Html(related="parent_message_id.body", string="E-mail Body")
     recipient_partner_ids = fields.Many2many(
         "res.partner",
         "riverflow_mail_reply_wizard_partner_rel",

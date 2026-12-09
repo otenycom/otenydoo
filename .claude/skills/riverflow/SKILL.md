@@ -641,6 +641,7 @@ belong in riverflow; an app only produces checks):
   `_compute_check_result_ids_impl()` directly.
 - First producer: `crewradar_creds` `placement_already_covered` (One per Placement).
   Tests: `tests/test_service_check_results.py` (hooks patched).
+- **Actionable check results (`19.0.1.1503`):** `riverflow.check.result` carries optional `detail_html` (`fields.Html`, sanitized) and `action_label` (`fields.Char`), normalized in both branches of `compare()`, plus overridable `action_resolve()` (consumer modules dispatch on `check_type` and return an action with `views`). `riverflow_check_result_tags` replaces `many2many_tags` on form/list/kanban views (keep `many2many_tags` on calendar popovers): clicking a pill with `detail_html` or `action_label` opens `CheckResultPopover` with SPA `/odoo/m-<model>/<id>` links and the Fix button, without triggering list-row navigation. `_sync_check_results()` strips ambient `default_*` keys via `clean_context()` so wizard defaults never leak onto unrelated check results. Tests: `tests/test_service_check_results.py`, `static/tests/check_result_tags.test.js`.
 
 ### Writing Check Results and Screen Texts
 

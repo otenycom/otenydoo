@@ -6,6 +6,11 @@
         <field name="model">riverflow.check.result</field>
         <field name="arch" type="xml">
             <form string="Check Result" create="false" edit="false">
+                <header>
+                    <button name="action_resolve" type="object" class="btn btn-primary" invisible="not action_label">
+                        <field name="action_label" string="" />
+                    </button>
+                </header>
                 <sheet>
                     <group>
                         <group name="details" string="Details">
@@ -16,6 +21,9 @@
                         <group name="related_to" string="Related to">
                             <field name="state_record_id" invisible="not state_record_id" />
                         </group>
+                    </group>
+                    <group invisible="not detail_html">
+                        <field name="detail_html" readonly="1" nolabel="1" colspan="2" />
                     </group>
                     <group name="extra" />
                 </sheet>
@@ -35,6 +43,10 @@
                 <field name="name" />
                 <field name="check_type" optional="show" />
                 <field name="severity" />
+                <field name="detail_html" optional="show" />
+                <field name="action_label" column_invisible="1" />
+                <button name="action_resolve" type="object" string="Fix" icon="fa-wrench"
+                    class="btn btn-sm btn-primary" invisible="not action_label" />
             </list>
         </field>
     </record>

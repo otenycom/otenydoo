@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="riverflow.CheckResultPopover">
+        <div class="o_riverflow_check_result_popover p-3">
+            <div class="d-flex align-items-center gap-2 mb-2">
+                <span class="badge rounded-pill" t-att-class="severityBadgeClass">
+                    <t t-esc="props.title" />
+                </span>
+            </div>
+            <div t-if="props.detailHtml"
+                class="o_riverflow_check_result_popover_body small"
+                t-on-click="onBodyClick"
+                t-out="detailMarkup" />
+            <div t-if="props.actionLabel" class="mt-2">
+                <button type="button"
+                    class="btn btn-sm btn-primary o_riverflow_check_result_resolve_btn"
+                    t-on-click="onClickResolve">
+                    <i class="fa fa-wrench me-1" aria-hidden="true" />
+                    <t t-esc="props.actionLabel" />
+                </button>
+            </div>
+        </div>
+    </t>
+</templates>

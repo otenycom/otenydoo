@@ -1,0 +1,19 @@
+.o_riverflow_check_result_popover {
+    max-width: 360px;
+    min-width: 240px;
+
+    .o_riverflow_check_result_popover_body {
+        color: var(--body-color);
+        word-break: break-word;
+
+        p:last-child {
+            margin-bottom: 0;
+        }
+
+        a {
+            color: var(--link-color);
+            text-decoration: underline;
+            font-weight: 500;
+        }
+    }
+}

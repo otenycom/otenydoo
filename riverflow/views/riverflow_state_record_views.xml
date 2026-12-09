@@ -24,7 +24,7 @@
                         <field name="state_name" invisible="not state_name" string="State" />
                         <field name="internal_notes_summary" invisible="not internal_notes_summary" string="Internal Notes" />
                         <field name="external_messages_summary" invisible="not external_messages_summary" string="External Messages" />
-                        <field name="check_result_ids" widget="many2many_tags" options="{'color_field': 'color'}" invisible="not check_result_ids" />
+                        <field name="check_result_ids" widget="riverflow_check_result_tags" options="{'color_field': 'color'}" invisible="not check_result_ids" />
                     </group>
                 </sheet>
             </form>
@@ -70,7 +70,7 @@
                 <field name="responsible_team_id" optional="show" string="Responsible" />
                 <field name="write_uid" string="Updated By" optional="hide" />
                 <field name="write_date" string="Updated On" optional="hide" />
-                <field name="check_result_ids" widget="many2many_tags" options="{'color_field': 'color'}" readonly="1" />
+                <field name="check_result_ids" widget="riverflow_check_result_tags" options="{'color_field': 'color'}" readonly="1" />
                 <field name='internal_notes_summary' width="180px" optional="show" />
                 <field name="external_messages_summary" width="180px" optional="show" />
                 <field name="unreviewed_message_count" optional="show" />

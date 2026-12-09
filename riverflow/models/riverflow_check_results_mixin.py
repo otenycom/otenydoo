@@ -1,4 +1,5 @@
 from odoo import api, models
+from odoo.tools.misc import clean_context
 
 
 class CheckResultsMixin(models.AbstractModel):
@@ -61,7 +62,11 @@ class CheckResultsMixin(models.AbstractModel):
             else:
                 to_create.append(new_result)
 
-        created_results = CheckResult.create(to_create)
+        if to_create:
+            # Strip default_* keys from the ambient context (e.g. default_partner_id or
+            # default_site_id from an open wizard) so a recompute triggered during a
+            # wizard save never stamps an unrelated anchor onto new check results.
+            CheckResult.with_context(clean_context(self.env.context)).create(to_create)
 
         # Retire, never unlink: this runs inside a compute, and unlink() would
         # run every pending compute and clear the cache (riverflow.tombstone.mixin).

@@ -1,4 +1,9 @@
-from odoo import fields, models, api
+from odoo import api, fields, models
+from odoo.tools import html_sanitize
+
+
+def _normalize_detail(val):
+    return str(html_sanitize(val)) if val else ""
 
 
 class CheckResult(models.Model):
@@ -18,6 +23,8 @@ class CheckResult(models.Model):
         string="Severity",
         required=True,
     )
+    detail_html = fields.Html(string="Details", sanitize=True)
+    action_label = fields.Char(string="Action")
     color = fields.Integer(string="Color", compute="_compute_color", store=False)
 
     state_record_id = fields.Many2one(
@@ -68,16 +75,35 @@ class CheckResult(models.Model):
         Base compare method for check results.
         Compare basic fields common to all check results.
         """
+        self_key = (
+            self.name,
+            self.check_type,
+            self.severity,
+            _normalize_detail(self.detail_html),
+            self.action_label or "",
+        )
         if isinstance(other, dict):
-            return (
-                self.name == other.get("name")
-                and self.check_type == other.get("check_type")
-                and self.severity == other.get("severity")
+            return self_key == (
+                other.get("name"),
+                other.get("check_type"),
+                other.get("severity"),
+                _normalize_detail(other.get("detail_html")),
+                other.get("action_label") or "",
             )
         elif isinstance(other, type(self)):
-            return (
-                self.name == other.name
-                and self.check_type == other.check_type
-                and self.severity == other.severity
+            return self_key == (
+                other.name,
+                other.check_type,
+                other.severity,
+                _normalize_detail(other.detail_html),
+                other.action_label or "",
             )
+        return False
+
+    def action_resolve(self):
+        """Return an Odoo action that fixes this check result, or False.
+
+        Consumer modules override this method and dispatch on ``self.check_type``.
+        """
+        self.ensure_one()
         return False

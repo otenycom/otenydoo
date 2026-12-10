@@ -1073,7 +1073,7 @@ def _selection_use_project_deadline_from(self):
 
 This way the wizard automatically accepts any value the service can store, including options added by `selection_add` in inheriting modules. Inheriting modules no longer need their own `selection_add` on the wizard field.
 
-**UI filtering**: To restrict which options the user _sees_ on the wizard form (while still accepting all values), use the `filterable_selection` widget with a JSON whitelist field (`use_project_deadline_from_options`). The whitelist is computed per service/context and passed to the widget via `options="{'whitelist_fname': 'use_project_deadline_from_options'}"`. The Json field needs `default=list` to prevent JS errors when the widget calls `.includes()` on null.
+**UI filtering**: To restrict which options the user _sees_ on the wizard form (while still accepting all values), use the `filterable_selection` widget with a JSON whitelist field (`use_project_deadline_from_options`). Here `use_project_deadline_from_options` is a non-computed `fields.Json(default=list)` populated in `default_get_using_records` and passed via `options="{'whitelist_fname': 'use_project_deadline_from_options'}"`. Note: never add `default=list` to a **computed** `fields.Json` whitelist field (Odoo's initial `onchange()` protects `default_get()` keys from recomputation; see `odoo-development/references/coding-patterns.md`).
 
 **Structural test**: `riverflow/tests/test_wizard_selection_sync.py` contains a guard test (`test_wizard_selection_is_superset_of_service`) that asserts the wizard selection keys are always a superset of the service selection keys.
 

@@ -1648,6 +1648,8 @@ def _compute_some_type_whitelist(self):
 
 The widget (`web/…/fields/selection/filterable_selection_field.js`) shows only options whose value is in `record.data[whitelist_fname]`, **always keeping the currently-stored value** even if outside the whitelist (so existing data never disappears). It also accepts `whitelisted_values` / `blacklisted_values` (static arrays) instead of a field name. Because a whitelist can only narrow the visible options — never enforce them at other entry points — pair it with a runtime guard where the value is consumed (e.g. an `@api.constrains`, or a client-side check before acting on it). Real example: `oteny_shortcut` scopes `ir.filters.shortcut_view_type` to the view types a filter's model actually has.
 
+**Pitfall — never combine `compute=` with `default=list`:** On a new form or wizard, Odoo's initial `onchange()` (`addons/web/models/models.py`) adds every field returned by `default_get()` into `env.protecting()` before running `record.modified()`. Putting `default=list` on a **computed** `fields.Json` whitelist field causes `default_get()` to return `[]` and protects the field from recomputation, so the compute method never runs on open and the dropdown shows only the single current value. Reserve `default=list` for non-computed `fields.Json` fields populated in `default_get()`.
+
 ## Comments and Formatting
 
 - **Write comments for the next reader of the business logic.** The reader codes at a

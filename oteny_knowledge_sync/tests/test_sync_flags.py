@@ -44,6 +44,22 @@ class TestSyncFlags(TransactionCase):
         Sync = self.env["oteny.knowledge.sync"]
         self.assertTrue(Sync._effective_sync_to_knowledge({"sync_to_knowledge": False}, ".claude/skills/SKILL.md"))
 
+    def test_is_plan_path(self):
+        Sync = self.env["oteny.knowledge.sync"]
+        self.assertTrue(Sync._is_plan_path("skills/crewradar-hr/plans/late-reported.md"))
+        self.assertTrue(Sync._is_plan_path("skills/crewradar-hr/plans/sub/draft.md"))
+        self.assertFalse(Sync._is_plan_path("skills/crewradar-hr/references/plans.md"))
+        self.assertFalse(Sync._is_plan_path("skills/crewradar-hr/references/guide.md"))
+
+    def test_effective_sync_excludes_plans_by_default_unless_explicitly_true(self):
+        Sync = self.env["oteny.knowledge.sync"]
+        plan_path = "skills/crewradar-hr/plans/draft-plan.md"
+        self.assertFalse(Sync._effective_sync_to_knowledge({"sync_to_knowledge": True}, plan_path))
+        self.assertFalse(Sync._effective_sync_to_knowledge(
+            {"sync_to_knowledge": True, "sync_to_knowledge_explicit": False}, plan_path))
+        self.assertTrue(Sync._effective_sync_to_knowledge(
+            {"sync_to_knowledge": True, "sync_to_knowledge_explicit": True}, plan_path))
+
 
 @tagged("post_install", "-at_install", "oteny_knowledge_sync")
 class TestSyncExcludeCascade(TransactionCase):
@@ -102,3 +118,22 @@ class TestSyncExcludeCascade(TransactionCase):
             self.assertEqual(note.parent_id, skill_article)
             self.assertEqual(root.child_ids, skill_article)
             self.assertEqual(skill_article.x_skill_root, "Test")
+
+    def test_plans_folder_excluded_by_default_while_references_publish(self):
+        root = self._make_root()
+        with tempfile.TemporaryDirectory() as tmp:
+            skills = self._build_tree(tmp, "")
+            plans_dir = skills / "test-cascade-skill" / "plans"
+            plans_dir.mkdir(parents=True)
+            (plans_dir / "internal-plan.md").write_text("# Internal Plan\n", encoding="utf-8")
+            (plans_dir / "opted-in-plan.md").write_text(
+                "---\nsync_to_knowledge: true\n---\n# Opted In Plan\n", encoding="utf-8"
+            )
+            processed, excluded = self._sync(skills, "test-cascade-skill", root)
+            self.assertIn("skills/test-cascade-skill/plans/internal-plan.md", excluded)
+            self.assertNotIn("skills/test-cascade-skill/plans/internal-plan.md", processed)
+            self.assertIn("skills/test-cascade-skill/plans/opted-in-plan.md", processed)
+            self.assertIn("skills/test-cascade-skill/references/note.md", processed)
+            Article = self.env["oteny.article"]
+            self.assertFalse(Article.search([("x_skill_file_path", "=", "skills/test-cascade-skill/plans/internal-plan.md")]))
+            self.assertTrue(Article.search([("x_skill_file_path", "=", "skills/test-cascade-skill/plans/opted-in-plan.md")]))

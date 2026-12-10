@@ -276,4 +276,5 @@ def parse_skill_file(file_path: Path) -> dict:
         "icon": metadata.get("icon", "📚"),
         "file_path": str(file_path),
         "sync_to_knowledge": sync_to_knowledge,
+        "sync_to_knowledge_explicit": metadata.get("sync_to_knowledge") is True,
     }

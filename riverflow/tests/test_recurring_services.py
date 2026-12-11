@@ -87,8 +87,15 @@ class TestRecurringServices(TransactionCase):
         self.assertIn(self.recurring_template.id, self._template_ids(wizard))
         self.assertNotIn(self.other_template.id, self._template_ids(wizard))
 
-    def test_start_screen_without_the_key_lists_everything(self):
+    def test_start_screen_without_the_key_excludes_recurring_workflows(self):
         wizard = self._start_screen()
+        self.assertNotIn(self.recurring_transition.id, self._transition_ids(wizard))
+        self.assertIn(self.other_transition.id, self._transition_ids(wizard))
+        self.assertNotIn(self.recurring_template.id, self._template_ids(wizard))
+        self.assertIn(self.other_template.id, self._template_ids(wizard))
+
+    def test_start_screen_template_authoring_lists_everything(self):
+        wizard = self._start_screen(default_is_this_a_template=True)
         self.assertIn(self.recurring_transition.id, self._transition_ids(wizard))
         self.assertIn(self.other_transition.id, self._transition_ids(wizard))
         self.assertIn(self.recurring_template.id, self._template_ids(wizard))

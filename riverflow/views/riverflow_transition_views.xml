@@ -31,6 +31,8 @@
                             <field name="execute_on_parent_transitions" />
                             <field name="refuse_with_open_services" />
                             <field name="allow_bulk" />
+                            <field name="show_in_start_wizard" invisible="from_state_id" groups="base.group_no_one" />
+                            <field name="allowed_subject_model_ids" widget="many2many_tags" invisible="from_state_id" groups="base.group_no_one" />
                             <field name="mail_template_id" />
                         </group>
                     </group>
@@ -63,6 +65,8 @@
                 <field name="execute_on_parent_transitions" optional="hide" />
                 <field name="refuse_with_open_services" optional="hide" />
                 <field name="allow_bulk" optional="hide" />
+                <field name="show_in_start_wizard" optional="hide" />
+                <field name="allowed_subject_model_ids" widget="many2many_tags" optional="hide" />
                 <field name="mail_template_id" optional="hide" />
                 <field name="description" />
             </list>

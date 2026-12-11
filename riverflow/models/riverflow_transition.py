@@ -115,6 +115,22 @@ class RiverflowTransition(models.Model):
         # domain="['|', ('is_user', '=', True), ('is_riverflow_team', '=', True)]",
         domain="[('is_riverflow_team', '=', True)]",
     )
+    show_in_start_wizard = fields.Boolean(
+        "Show in Add Service",
+        default=True,
+        help="Start transitions only. When unchecked, this blank workflow is hidden from "
+        "the normal New Service / Add Service dialog (still available in Template Authoring "
+        "mode and New Recurring Service).",
+    )
+    allowed_subject_model_ids = fields.Many2many(
+        "ir.model",
+        "riverflow_transition_allowed_subject_model_rel",
+        "transition_id",
+        "model_id",
+        string="Allowed subjects",
+        help="Start transitions only. Restrict which subject types can start a blank service "
+        "with this transition. Empty means any subject (including standalone).",
+    )
 
     @api.depends("workflow_id")
     def _compute_workflow_name(self):

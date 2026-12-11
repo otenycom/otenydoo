@@ -230,7 +230,9 @@
                                     <field name="create_on_state_id" />
                                     <field name="can_be_root_service" />
                                     <field name="can_be_child_service" />
+                                    <field name="standalone_only" />
                                     <field name="allowed_subject_model_ids" widget="many2many_tags" />
+                                    <field name="picker_visibility" />
                                 </group>
                             </group>
                         </page>

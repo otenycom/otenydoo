@@ -132,6 +132,28 @@ class Service(models.Model):
         "attached to. Empty means any subject is allowed. For example, set to "
         "'Logbook Entry' for crew-change templates that require a log entry context.",
     )
+    standalone_only = fields.Boolean(
+        string="Standalone only (no subject)",
+        default=False,
+        help="Template setting: when checked, this template can only be created as a "
+        "standalone root service without a subject (e.g. from Radar → New → New Service). "
+        "It will not appear in Add Service on log entries, employees, ships, or contacts.",
+    )
+    picker_visibility = fields.Selection(
+        [
+            ("auto", "Automatic (common unless auto-added)"),
+            ("pinned", "Always show in Common"),
+            ("more", "Tuck under Show all"),
+            ("hidden", "Hide from Add Service"),
+        ],
+        string="Add Service visibility",
+        default="auto",
+        required=True,
+        help="Template setting: controls how this template appears in New Service / Add Service. "
+        "Automatic shows it in Common unless an active Auto Add Service rule owns it; "
+        "Hide keeps system or helper templates (such as bounce reviews or attendee subtrees) "
+        "out of manual pickers.",
+    )
     create_on_state_id = fields.Many2one(
         "riverflow.state",
         string="Create on State",
@@ -1508,6 +1530,8 @@ class Service(models.Model):
             return False
         if not is_child_add and not template_service.can_be_root_service:
             return False
+        if template_service.standalone_only and (is_child_add or res_model):
+            return False
         allowed_models = template_service.allowed_subject_model_ids
         # A child whose template derives its own subject via a custom
         # subject_from mode (e.g. crewradar's "most_fitting_log_entry" picks a
@@ -1537,6 +1561,7 @@ class Service(models.Model):
         has_rules = (
             not template_service.can_be_root_service
             or not template_service.can_be_child_service
+            or template_service.standalone_only
             or template_service.allowed_subject_model_ids
         )
         if not has_rules:
@@ -1546,8 +1571,13 @@ class Service(models.Model):
         is_child_add = bool(effective_parent_id)
         if effective_parent_id:
             parent = self.env["riverflow.service"].browse(effective_parent_id)
+            if parent.is_root_a_template:
+                # Authoring a service template tree: templates have no subject while being built.
+                return
             res_model = parent.res_model
         else:
+            if self.env.context.get("default_is_this_a_template"):
+                return
             res_model = self.env.context.get("default_res_model")
 
         if not self._template_placement_allowed(
@@ -1560,6 +1590,13 @@ class Service(models.Model):
             if not is_child_add and not template_service.can_be_root_service:
                 reasons.append(
                     _("'%s' cannot be used as a standalone (root) service.", template_service.name)
+                )
+            if template_service.standalone_only and (is_child_add or res_model):
+                reasons.append(
+                    _(
+                        "'%s' can only be created as a standalone service (without a subject).",
+                        template_service.name,
+                    )
                 )
             allowed_models = template_service.allowed_subject_model_ids
             if allowed_models:

@@ -1,5 +1,4 @@
-from odoo import models, Command, _, fields
-from odoo.exceptions import UserError
+from odoo import models, _, fields
 from odoo.tools.misc import clean_context
 
 
@@ -10,10 +9,68 @@ class ServiceNewWizard(models.TransientModel):
 
     _workflow_model = "riverflow.service"
 
+    def _get_effective_parent(self, ctx=None):
+        ctx = ctx if ctx is not None else self.env.context
+        parent_id = ctx.get("default_parent_id")
+        if not parent_id:
+            return self.env["riverflow.service"]
+        return self.env["riverflow.service"].browse(parent_id).exists()
+
+    def _get_effective_res_model(self, ctx=None):
+        ctx = ctx if ctx is not None else self.env.context
+        res_model = ctx.get("default_res_model")
+        if res_model:
+            return res_model
+        parent = self._get_effective_parent(ctx)
+        return parent.res_model if parent else None
+
+    def _is_template_authoring(self, ctx=None):
+        ctx = ctx if ctx is not None else self.env.context
+        if ctx.get("default_is_this_a_template"):
+            return True
+        parent = self._get_effective_parent(ctx)
+        return bool(parent and parent.is_root_a_template)
+
+    def _default_start_transition_ids(self):
+        domain = [("from_state_id", "=", False), ("model", "=", self._workflow_model)]
+        is_authoring = self._is_template_authoring()
+        recurring_only = bool(self.env.context.get("recurring_only"))
+
+        if is_authoring:
+            return self.env["riverflow.transition"].search(domain, order="workflow_name,sequence,id")
+
+        if recurring_only:
+            domain.append(("workflow_id.is_recurring", "=", True))
+        else:
+            domain.append(("workflow_id.is_recurring", "=", False))
+            domain.append(("show_in_start_wizard", "=", True))
+
+        transitions = self.env["riverflow.transition"].search(domain, order="workflow_name,sequence,id")
+        res_model = self._get_effective_res_model()
+
+        allowed = self.env["riverflow.transition"]
+        for transition in transitions:
+            allowed_models = transition.allowed_subject_model_ids
+            if allowed_models:
+                if not res_model or res_model not in allowed_models.mapped("model"):
+                    continue
+            allowed |= transition
+        return allowed
+
+    def _get_start_transition_caption(self, transition, workflow_transition_counts):
+        if not self._is_template_authoring() and workflow_transition_counts.get(transition.workflow_id.id) == 1:
+            return transition.workflow_name or transition.name
+        return super()._get_start_transition_caption(transition, workflow_transition_counts)
+
     def _add_template_start_transitions(self, transition_buttons, defaults_context):
+        is_authoring = self._is_template_authoring(defaults_context)
+        recurring_only = bool(self.env.context.get("recurring_only"))
+
         template_domain = [("is_root_a_template", "=", True)]
-        if self.env.context.get("recurring_only"):
+        if recurring_only:
             template_domain.append(("workflow_id.is_recurring", "=", True))
+        elif not is_authoring:
+            template_domain.extend(["|", ("workflow_id", "=", False), ("workflow_id.is_recurring", "=", False)])
         template_services = self.env["riverflow.service"].search(template_domain)
 
         # Sort alphabetically by root template name, preserving tree structure
@@ -24,24 +81,74 @@ class ServiceNewWizard(models.TransientModel):
         )
 
         # Determine placement context from the wizard defaults
-        res_model = defaults_context.get("default_res_model")
-        is_child_add = bool(defaults_context.get("default_parent_id"))
+        parent = self._get_effective_parent(defaults_context)
+        res_model = self._get_effective_res_model(defaults_context)
+        is_child_add = bool(parent)
         Service = self.env["riverflow.service"]
 
-        # Pre-compute which root templates are allowed so we can skip
-        # entire subtrees when the root is disallowed.
-        excluded_root_ids = set()
+        # Pre-compute which root templates are allowed so we never emit children
+        # of an excluded or archived root template.
+        allowed_root_ids = set()
         for tpl in sorted_templates:
             if tpl.indent_level == 0:
-                if not Service._template_placement_allowed(
-                    tpl, res_model=res_model, is_child_add=is_child_add
-                ):
-                    excluded_root_ids.add(tpl.root_id.id)
+                if is_authoring:
+                    # Prevent cloning a template into its own subtree.
+                    if is_child_add and tpl.root_id.id == parent.root_id.id:
+                        continue
+                    allowed_root_ids.add(tpl.root_id.id)
+                else:
+                    if tpl.picker_visibility == "hidden":
+                        continue
+                    if Service._template_placement_allowed(
+                        tpl, res_model=res_model, is_child_add=is_child_add
+                    ):
+                        allowed_root_ids.add(tpl.root_id.id)
+
+        # Templates owned by an active Auto Add Service rule go under the
+        # collapsible "Show auto-added & other templates" section unless pinned.
+        auto_added_ids = set(
+            self.env["riverflow.auto.add.service"]
+            .search([("active", "=", True), ("service_template_id", "!=", False)])
+            .mapped("service_template_id")
+            .ids
+        )
+
+        # Collect descendant names per root so unified search matches child steps too.
+        root_child_names = {}
+        root_child_counts = {}
+        for tpl in sorted_templates:
+            rid = tpl.root_id.id
+            if rid not in allowed_root_ids:
+                continue
+            if tpl.indent_level > 0:
+                root_child_names.setdefault(rid, []).append(tpl.name or "")
+                root_child_counts[rid] = root_child_counts.get(rid, 0) + 1
 
         index = 0
+        root_index_by_id = {}
+        root_section_by_id = {}
         for template_service in sorted_templates:
-            if template_service.root_id.id in excluded_root_ids:
+            rid = template_service.root_id.id
+            if rid not in allowed_root_ids:
                 continue
+
+            if template_service.indent_level == 0:
+                root_index_by_id[rid] = index
+                vis = template_service.picker_visibility
+                if vis == "pinned":
+                    section = "primary"
+                elif vis in ("more", "hidden"):
+                    section = "more"
+                else:
+                    section = "more" if rid in auto_added_ids else "primary"
+                root_section_by_id[rid] = section
+                child_names = " ".join(root_child_names.get(rid, []))
+                search_text = f"{template_service.name or ''} {child_names}".lower()
+                child_count = root_child_counts.get(rid, 0)
+            else:
+                section = root_section_by_id.get(rid, "primary")
+                search_text = (template_service.name or "").lower()
+                child_count = 0
 
             button_context = defaults_context.copy()
             button_context["template_service_id"] = template_service.id
@@ -50,16 +157,55 @@ class ServiceNewWizard(models.TransientModel):
             transition_buttons["buttons"].append(
                 {
                     "index": index,
+                    "root_index": root_index_by_id.get(rid, index),
                     "is_template": True,
+                    "section": section,
                     "indent_level": template_service.indent_level,
+                    "child_count": child_count,
                     "icon": icon,
                     "caption": f"{template_service.indented_name}",
+                    "search_text": search_text,
                     "help": "",
                     "action": "action_apply_template",
                     "context": button_context,
                 }
             )
             index += 1
+
+    def _extend_transition_buttons_payload(self, transition_buttons, defaults_context):
+        is_authoring = self._is_template_authoring(defaults_context)
+        parent = self._get_effective_parent(defaults_context)
+        res_model = self._get_effective_res_model(defaults_context)
+        is_child_add = bool(parent)
+        recurring_only = bool(self.env.context.get("recurring_only"))
+
+        transition_buttons["is_template_authoring"] = is_authoring
+        transition_buttons["standalone_only_names"] = []
+
+        if is_authoring:
+            transition_buttons["context_hint"] = _(
+                "Template authoring mode: all workflows and templates are available."
+            )
+        elif not res_model and not is_child_add and not recurring_only:
+            transition_buttons["context_hint"] = _(
+                "Creating a standalone service (not linked to a log entry, employee, or ship). "
+                "To add a service for a specific record, open that record and click + Add Service."
+            )
+        elif res_model and not is_child_add and not recurring_only:
+            standalone_templates = self.env["riverflow.service"].search(
+                [
+                    ("is_this_a_template", "=", True),
+                    ("parent_id", "=", False),
+                    ("can_be_root_service", "=", True),
+                    ("standalone_only", "=", True),
+                    ("picker_visibility", "!=", "hidden"),
+                    "|",
+                    ("workflow_id", "=", False),
+                    ("workflow_id.is_recurring", "=", False),
+                ],
+                order="name",
+            )
+            transition_buttons["standalone_only_names"] = standalone_templates.mapped("name")
 
     def action_apply_template(self):
         self.ensure_one()
@@ -68,8 +214,6 @@ class ServiceNewWizard(models.TransientModel):
 
         # Read the deadline from the client-side input field
         project_deadline = self.env.context.get("default_project_deadline")
-        # if not project_deadline:
-        #     raise UserError(_("You must set the Deadline"))
 
         # Convert the date string if needed
         if isinstance(project_deadline, str):

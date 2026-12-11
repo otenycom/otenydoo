@@ -24,6 +24,7 @@ export class TransitionButtons extends Component {
         this.action = useService("action");
         this.notification = useService("notification");
         this.inputRef = useRef("inputElement");
+        this.searchInputRef = useRef("searchInput");
         this.projectDeadlineInput = useRef("projectDeadlineInput");
         this.headerButtonsRef = useRef("headerButtons");
         this.headerDropdownRef = useRef("headerDropdown");
@@ -31,12 +32,23 @@ export class TransitionButtons extends Component {
         this.state = useState({
             projectDeadline: null,
             searchQuery: "",
+            showMoreTemplates: false,
+            validationMessage: "",
         });
 
 
         onWillRender(() => {
             this.fieldValueState = this.fieldValue(this.props);
         });
+
+        useEffect(
+            () => {
+                if (this.useFullListLayout() && this.searchInputRef.el) {
+                    this.searchInputRef.el.focus();
+                }
+            },
+            () => []
+        );
 
         // Form header: fold the transition buttons into one dropdown button when they
         // do not fit next to the statusbar. Adjust after every render and on a window
@@ -314,37 +326,83 @@ export class TransitionButtons extends Component {
         }
     }
 
-    hasChildren(button) {
-        const buttons = this.buttonDefs();
-        const currentIndex = buttons.indexOf(button);
-        if (currentIndex < buttons.length - 1) {
-            return buttons[currentIndex + 1].indent_level > button.indent_level;
-        }
-        return false;
-    }
-
-    shouldShowButton(button) {
-        if (button.indent_level === 0) return true;
-
-        const buttons = this.buttonDefs();
-        const currentIndex = buttons.indexOf(button);
-
-        // Find parent template
-        for (let i = currentIndex - 1; i >= 0; i--) {
-            if (buttons[i].indent_level < button.indent_level) {
-                // Found the parent, check if it's expanded
-                return this.isTemplateExpanded(buttons[i].index);
-            }
-        }
-        return true;
-    }
-
     filteredByQuery(button) {
         const query = (this.state.searchQuery || "").trim().toLowerCase();
         if (!query) return true;
-        const caption = (button.caption || "").toLowerCase();
+        const searchText = (button.search_text || button.caption || "").toLowerCase();
         const icon = (button.icon || "").toLowerCase();
-        return caption.includes(query) || icon.includes(query);
+        return searchText.includes(query) || icon.includes(query);
+    }
+
+    isSearching() {
+        return Boolean((this.state.searchQuery || "").trim());
+    }
+
+    hasTemplates() {
+        return this.buttonDefs().some((b) => b.is_template && b.indent_level === 0);
+    }
+
+    contextHint() {
+        return this.fieldValueState.context_hint || "";
+    }
+
+    standaloneOnlyNames() {
+        return this.fieldValueState.standalone_only_names || [];
+    }
+
+    defaultStandaloneHint() {
+        const names = this.standaloneOnlyNames();
+        if (!names.length) return "";
+        const joined = names.join(", ");
+        return `Looking for a standalone service (${joined})? Start it from Radar → New → New Service.`;
+    }
+
+    matchingStandaloneHint() {
+        const query = (this.state.searchQuery || "").trim().toLowerCase();
+        if (!query) return "";
+        const names = this.standaloneOnlyNames().filter((n) => n.toLowerCase().includes(query));
+        if (!names.length) return "";
+        const joined = names.join(", ");
+        return `${joined} starts without selecting a record first — open Radar → New → New Service.`;
+    }
+
+    primaryRootTemplates() {
+        return this.buttonDefs().filter(
+            (b) => b.is_template && b.indent_level === 0 && (b.section || "primary") === "primary"
+        );
+    }
+
+    moreRootTemplates() {
+        return this.buttonDefs().filter(
+            (b) => b.is_template && b.indent_level === 0 && b.section === "more"
+        );
+    }
+
+    blankButtons() {
+        return this.buttonDefs().filter((b) => !b.is_template);
+    }
+
+    templateChildren(rootIndex) {
+        return this.buttonDefs().filter(
+            (b) => b.is_template && b.indent_level > 0 && b.root_index === rootIndex
+        );
+    }
+
+    mergedSearchResults() {
+        const topLevel = this.buttonDefs().filter(
+            (b) => (!b.is_template || b.indent_level === 0) && this.filteredByQuery(b)
+        );
+        return [...topLevel].sort((a, b) =>
+            (a.caption || "").toLowerCase().localeCompare((b.caption || "").toLowerCase())
+        );
+    }
+
+    selectedTemplateCount() {
+        return this.buttonDefs().filter((b) => b.is_template && b.indent_level === 0 && b.checked).length;
+    }
+
+    toggleMoreTemplates() {
+        this.state.showMoreTemplates = !this.state.showMoreTemplates;
     }
 
     onSearchInput(value) {
@@ -365,12 +423,13 @@ export class TransitionButtons extends Component {
     }
 
     toggleCheckbox(buttonIndex) {
-        const buttons = this.buttonDefs();
-        const button = buttons[buttonIndex];
+        const button = this.buttonDefs().find((b) => b.index === buttonIndex);
+        if (!button) return;
 
         // Only toggle if it's a top-level item
         if (button.indent_level === 0) {
             button.checked = !button.checked;
+            this.state.validationMessage = "";
             this.render();
         }
     }
@@ -378,31 +437,27 @@ export class TransitionButtons extends Component {
     // Add method to handle deadline changes
     onDeadlineChanged(date) {
         this.state.projectDeadline = date;
+        this.state.validationMessage = "";
     }
 
     async executeSelectedTransitions() {
         // Only consider top-level templates
         const selectedButtons = this.buttonDefs().filter(
-            button => button.checked && button.indent_level === 0
+            button => button.is_template && button.checked && button.indent_level === 0
         );
 
         if (selectedButtons.length === 0) {
-            this.notification.add(
-                "Please select at least one template.",
-                { type: "warning" }
-            );
+            this.state.validationMessage = "Select at least one template before clicking Create.";
             return false;
         }
 
         // Deadline is required when creating services from templates
         if (!this.state.projectDeadline) {
-            this.notification.add(
-                "Please set the Deadline before creating services.",
-                { type: "warning" }
-            );
+            this.state.validationMessage = "Select a Deadline date before creating services.";
             return false;
         }
 
+        this.state.validationMessage = "";
         await this.saveRecords();
 
         // Read the deadline from the state instead of input field

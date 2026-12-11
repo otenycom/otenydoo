@@ -62,6 +62,7 @@
         <field name="to_state_id" ref="state_taxi_not_started" />
         <field name="action_id" ref="riverflow.transition_action_default" />
         <field name="sequence">10</field>
+        <field name="show_in_start_wizard" eval="False" />
         <field name="action_context">{
             "default_supply_quantity": 0,
             }</field>

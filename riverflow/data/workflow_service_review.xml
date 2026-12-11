@@ -47,6 +47,7 @@
         <field name="to_state_id" ref="state_review_not_started" />
         <field name="action_id" ref="riverflow.transition_action_default" />
         <field name="sequence">10</field>
+        <field name="show_in_start_wizard" eval="False" />
     </record>
 
     <record id="trans_review_new_to_done" model="riverflow.transition">
@@ -56,6 +57,7 @@
         <field name="action_id" ref="riverflow.transition_action_default" />
         <field name="icon">fa-check</field>
         <field name="sequence">20</field>
+        <field name="show_in_start_wizard" eval="False" />
     </record>
 
     <!-- Transitions from Not Started -->

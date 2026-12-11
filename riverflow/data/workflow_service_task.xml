@@ -62,6 +62,7 @@
         <field name="action_id" ref="riverflow.transition_action_default"></field>
         <field name="icon">fa-check</field>
         <field name="sequence">20</field>
+        <field name="show_in_start_wizard" eval="False" />
     </record>
 
     <!-- Transitions from Not Started -->

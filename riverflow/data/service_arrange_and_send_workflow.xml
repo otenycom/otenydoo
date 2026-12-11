@@ -53,6 +53,7 @@
         <field name="to_state_id" ref="state_service_arrange_not_started" />
         <field name="action_id" ref="riverflow.transition_action_default" />
         <field name="sequence">10</field>
+        <field name="show_in_start_wizard" eval="False" />
     </record>
 
     <!-- Transitions from state Not Started -->

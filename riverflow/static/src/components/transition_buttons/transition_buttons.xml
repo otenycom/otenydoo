@@ -7,89 +7,162 @@
         </t>
         <span t-att-class="this.stateClass()" t-esc="this.text()" />
     </t>
+    <t t-name="riverflow.TransitionButtons.TemplateRow">
+        <div class="riverflow_picker_row riverflow_picker_row--template" t-att-class="{'is-selected': button.checked}">
+            <input type="checkbox"
+                class="form-check-input"
+                t-att-id="'rf_tpl_' + button.index"
+                t-att-checked="button.checked"
+                t-on-click.stop="() => this.toggleCheckbox(button.index)" />
+            <label class="riverflow_picker_label" t-att-for="'rf_tpl_' + button.index">
+                <span t-att-class="this.buttonIconClass(button)" />
+                <span class="riverflow_picker_caption" t-esc="button.caption" t-att-title="button.caption" />
+            </label>
+            <t t-if="this.templateChildren(button.index).length > 0">
+                <button type="button"
+                    class="btn btn-sm btn-link riverflow_picker_expand"
+                    t-on-click.stop="() => this.toggleTemplateExpansion(button.index)"
+                    t-att-aria-label="this.isTemplateExpanded(button.index) ? 'Collapse steps' : 'Show steps'">
+                    <span class="text-muted small me-1" t-if="button.child_count > 0" t-esc="button.child_count + (button.child_count === 1 ? ' child' : ' children')" />
+                    <i t-attf-class="fa fa-chevron-#{this.isTemplateExpanded(button.index) ? 'down' : 'right'}" />
+                </button>
+            </t>
+            <span class="riverflow_picker_badge riverflow_picker_badge--template">Template</span>
+        </div>
+        <t t-if="this.isTemplateExpanded(button.index)">
+            <t t-foreach="this.templateChildren(button.index)" t-as="child" t-key="child.index">
+                <div t-attf-class="riverflow_picker_child indent-#{child.indent_level}">
+                    <span t-att-class="this.buttonIconClass(child)" />
+                    <span t-esc="child.caption" t-att-title="child.caption" />
+                </div>
+            </t>
+        </t>
+    </t>
+    <t t-name="riverflow.TransitionButtons.BlankRow">
+        <button
+            type="button"
+            t-att-name="button.action"
+            class="riverflow_picker_row riverflow_picker_row--blank transition_button"
+            t-on-click.stop="() => this.executeTransition(button)">
+            <span t-att-class="this.buttonIconClass(button)" />
+            <span class="riverflow_picker_caption" t-esc="button.caption" t-att-title="button.caption" />
+            <span class="riverflow_picker_badge riverflow_picker_badge--blank" t-if="this.hasTemplates()">Blank</span>
+        </button>
+    </t>
     <t t-name="riverflow.TransitionButtons">
         <t t-if="this.useFullListLayout()">
-            <div class="transition-selection-group full-list-layout">
-                <div class="row">
-                    <!-- Left column for templates -->
-                    <div t-attf-class="col-#{this.buttonDefs().some(button => !button.is_template) ? '6' : '12'}">
-                        <t t-if="this.buttonDefs().some(button => button.is_template)">
-                            <h3>Select one or more service templates</h3>
-                            <div class="row mb-2">
-                                <div class="col-12">
-                                    <input
-                                        type="text"
-                                        class="form-control transition-search-input"
-                                        t-att-value="state.searchQuery"
-                                        t-on-input="(ev) => this.onSearchInput(ev.target.value)"
-                                        placeholder="Search..."
-                                    />
-                                </div>
-                            </div>
-                            <div class="template-list-scroll">
-                                <t t-foreach="this.buttonDefs()" t-as="button" t-key="button.index">
-                                    <t t-if="button.is_template">
-                                        <div t-attf-class="template-item indent-#{button.indent_level}"
-                                            t-att-style="this.filteredByQuery(button) and this.shouldShowButton(button) ? '' : 'display: none;'">
-                                            <t t-if="button.indent_level === 0">
-                                                <input type="checkbox"
-                                                    t-att-id="button.index"
-                                                    t-att-checked="button.checked"
-                                                    t-on-click="() => this.toggleCheckbox(button.index)" />
-                                            </t>
-                                            <label t-att-for="button.index">
-                                                <span t-att-class="this.buttonIconClass(button)" />
-                                                <span t-esc="button.caption" t-att-title="button.caption" />
-                                                <t t-if="button.indent_level === 0 and this.hasChildren(button)">
-                                                    <i t-attf-class="fa fa-chevron-#{this.isTemplateExpanded(button.index) ? 'down' : 'right'}"
-                                                        t-on-click.stop="() => this.toggleTemplateExpansion(button.index)" />
-                                                </t>
-                                            </label>
-                                        </div>
-                                    </t>
-                                </t>
-                            </div>
-                            <br />
-                            <div>
-                                <div class="row mb-3">
-                                    <label class="col-3 col-form-label">Deadline</label>
-                                    <div class="col-9">
-                                        <DateTimeInput
-                                            type="'date'"
-                                            value="state.projectDeadline"
-                                            onChange.bind="onDeadlineChanged"
-                                            placeholder="'Select deadline date'"
-                                        />
-                                    </div>
-                                </div>
-                                <button class="btn btn-primary" t-on-click.prevent="() => this.executeSelectedTransitions()" accesskey="s">Create</button>
-                            </div>
-                        </t>
-                    </div>
+            <div class="transition-selection-group full-list-layout riverflow_unified_picker">
+                <t t-if="this.contextHint()">
+                    <p class="riverflow_picker_hint text-muted small mb-2" t-esc="this.contextHint()" />
+                </t>
 
-                    <!-- Right column for non-templates -->
-                    <div t-attf-class="col-#{this.buttonDefs().some(button => button.is_template) ? '6' : '12'}">
-                        <t t-if="this.buttonDefs().some(button => !button.is_template)">
-                            <t t-if="this.buttonDefs().some(button => button.is_template)">
-                                <h3>Or click an item below to create a blank service</h3>
-                            </t>
-                            <t t-foreach="this.buttonDefs()" t-as="button" t-key="button.index">
-                                <t t-if="!button.is_template">
-                                    <div t-attf-class="service-item indent-#{button.indent_level}">
-                                        <button
-                                            t-att-name="button.action"
-                                            class="btn btn-link transition_button"
-                                            t-on-click.stop="() => this.executeTransition(button)"
-                                            type="object">
-                                            <span t-att-class="this.buttonIconClass(button)" />
-                                            <span t-esc="button.caption" t-att-title="button.caption" />
-                                        </button>
-                                    </div>
+                <div class="mb-2">
+                    <input
+                        t-ref="searchInput"
+                        type="text"
+                        class="form-control transition-search-input"
+                        t-att-value="state.searchQuery"
+                        t-on-input="(ev) => this.onSearchInput(ev.target.value)"
+                        t-att-placeholder="this.hasTemplates() ? 'Search templates and blank services...' : 'Search...'"
+                    />
+                </div>
+
+                <div class="riverflow_picker_list template-list-scroll">
+                    <t t-if="this.isSearching()">
+                        <t t-set="results" t-value="this.mergedSearchResults()" />
+                        <t t-if="results.length">
+                            <t t-foreach="results" t-as="button" t-key="button.index">
+                                <t t-if="button.is_template">
+                                    <t t-call="riverflow.TransitionButtons.TemplateRow" />
+                                </t>
+                                <t t-else="">
+                                    <t t-call="riverflow.TransitionButtons.BlankRow" />
                                 </t>
                             </t>
                         </t>
-                    </div>
+                        <t t-else="">
+                            <p class="text-muted small py-2 mb-1">No matching services or templates.</p>
+                        </t>
+                        <t t-if="this.matchingStandaloneHint()">
+                            <p class="riverflow_picker_standalone_hint small mt-2 mb-0" t-esc="this.matchingStandaloneHint()" />
+                        </t>
+                    </t>
+                    <t t-else="">
+                        <t t-set="primaryTpls" t-value="this.primaryRootTemplates()" />
+                        <t t-set="moreTpls" t-value="this.moreRootTemplates()" />
+                        <t t-set="blanks" t-value="this.blankButtons()" />
+
+                        <t t-if="primaryTpls.length">
+                            <div class="riverflow_picker_section_header" t-if="blanks.length or moreTpls.length">
+                                <t t-esc="moreTpls.length ? 'Common templates' : 'Templates'" />
+                            </div>
+                            <t t-foreach="primaryTpls" t-as="button" t-key="button.index">
+                                <t t-call="riverflow.TransitionButtons.TemplateRow" />
+                            </t>
+                        </t>
+
+                        <t t-if="blanks.length">
+                            <div class="riverflow_picker_section_header" t-if="this.hasTemplates()">
+                                Blank services
+                            </div>
+                            <t t-foreach="blanks" t-as="button" t-key="button.index">
+                                <t t-call="riverflow.TransitionButtons.BlankRow" />
+                            </t>
+                        </t>
+
+                        <t t-if="moreTpls.length">
+                            <div class="riverflow_picker_more_wrap">
+                                <button type="button"
+                                    class="btn btn-link btn-sm riverflow_picker_more_toggle"
+                                    t-on-click.stop="() => this.toggleMoreTemplates()">
+                                    <i t-attf-class="fa fa-caret-#{state.showMoreTemplates ? 'down' : 'right'} me-1" />
+                                    <t t-if="state.showMoreTemplates">
+                                        Hide auto-added &amp; other templates (<t t-esc="moreTpls.length" />)
+                                    </t>
+                                    <t t-else="">
+                                        Show auto-added &amp; other templates (<t t-esc="moreTpls.length" />)
+                                    </t>
+                                </button>
+                                <t t-if="state.showMoreTemplates">
+                                    <div class="riverflow_picker_more_list">
+                                        <t t-foreach="moreTpls" t-as="button" t-key="button.index">
+                                            <t t-call="riverflow.TransitionButtons.TemplateRow" />
+                                        </t>
+                                    </div>
+                                </t>
+                            </div>
+                        </t>
+
+                        <t t-if="this.defaultStandaloneHint()">
+                            <p class="riverflow_picker_standalone_hint text-muted small mt-3 mb-0" t-esc="this.defaultStandaloneHint()" />
+                        </t>
+                    </t>
                 </div>
+
+                <t t-if="this.hasTemplates()">
+                    <div class="riverflow_picker_footer">
+                        <div class="riverflow_picker_deadline_row">
+                            <label class="col-form-label me-2 mb-0">Deadline</label>
+                            <div class="riverflow_picker_deadline_input">
+                                <DateTimeInput
+                                    type="'date'"
+                                    value="state.projectDeadline"
+                                    onChange.bind="onDeadlineChanged"
+                                    placeholder="'Select deadline date'"
+                                />
+                            </div>
+                            <button type="button"
+                                class="btn btn-primary ms-auto"
+                                t-on-click.prevent="() => this.executeSelectedTransitions()"
+                                accesskey="s">
+                                <t t-esc="this.selectedTemplateCount() > 0 ? 'Create (' + this.selectedTemplateCount() + ')' : 'Create'" />
+                            </button>
+                        </div>
+                        <t t-if="state.validationMessage">
+                            <div class="text-danger small mt-1" role="alert" t-esc="state.validationMessage" />
+                        </t>
+                    </div>
+                </t>
             </div>
         </t>
         <t t-elif="this.useFormHeaderLayout()">
@@ -126,13 +199,6 @@
                     </t>
                 </Dropdown>
             </span>
-            <!-- <div class="d-flex align-items-center">
-                <t t-if="this.iconClass()">
-                    <span t-att-class="this.iconClass()"></span>
-                    <span>&#160;</span>
-                </t>
-                <span t-att-class="this.stateClass()" t-esc="this.fieldValueState.workflow_name" />
-            </div> -->
         </t>
         <t t-else="">
             <t t-if="this.buttonDefs().length > this.maxButtons()">

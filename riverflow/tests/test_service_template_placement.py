@@ -294,3 +294,245 @@ class TestWizardTemplateFiltering(TransactionCase):
         self.assertEqual(created.parent_id, parent_svc)
         self.assertEqual(created.res_model, "res.partner")
         self.assertEqual(created.res_id, self.subject_partner.id)
+
+    def test_standalone_only_template_and_record_hint(self):
+        """A standalone_only template shows only when no subject is open, raises UserError
+        if cloned onto a subject, and is surfaced in standalone_only_names on record pickers."""
+        standalone_tpl = self.env["riverflow.service"].create(
+            {
+                "name": "Standalone Group Event",
+                "is_this_a_template": True,
+                "standalone_only": True,
+                "can_be_root_service": True,
+                "can_be_child_service": False,
+            }
+        )
+        # Standalone wizard includes it + context hint
+        wiz_standalone = self.env["riverflow.start.service"].create({})
+        payload_standalone = wiz_standalone.transition_buttons_json
+        names_standalone = [
+            b["caption"].strip()
+            for b in payload_standalone["buttons"]
+            if b.get("is_template") and b["indent_level"] == 0
+        ]
+        self.assertIn("Standalone Group Event", names_standalone)
+        self.assertTrue(payload_standalone.get("context_hint"))
+
+        # Record wizard excludes it, but surfaces its name in standalone_only_names
+        wiz_partner = self.env["riverflow.start.service"].with_context(
+            default_res_model="res.partner",
+            default_res_id=self.subject_partner.id,
+        ).create({})
+        payload_partner = wiz_partner.transition_buttons_json
+        names_partner = [
+            b["caption"].strip()
+            for b in payload_partner["buttons"]
+            if b.get("is_template") and b["indent_level"] == 0
+        ]
+        self.assertNotIn("Standalone Group Event", names_partner)
+        self.assertIn("Standalone Group Event", payload_partner.get("standalone_only_names", []))
+
+        # Server-side guard refuses cloning onto a subject
+        with self.assertRaises(UserError):
+            self.env["riverflow.service"].with_context(
+                default_res_model="res.partner",
+                default_res_id=self.subject_partner.id,
+            )._create_services_from_template(standalone_tpl.id, False)
+
+    def test_picker_visibility_and_auto_add_bucketing(self):
+        """Auto-added templates go to section 'more' unless pinned; 'hidden' is omitted;
+        non-auto-added 'auto' templates go to 'primary'."""
+        tpl_hidden = self.env["riverflow.service"].create(
+            {
+                "name": "System Hidden Tpl",
+                "is_this_a_template": True,
+                "picker_visibility": "hidden",
+                "allowed_subject_model_ids": [(4, self.partner_model.id)],
+            }
+        )
+        tpl_more = self.env["riverflow.service"].create(
+            {
+                "name": "Legacy Tucked Tpl",
+                "is_this_a_template": True,
+                "picker_visibility": "more",
+                "allowed_subject_model_ids": [(4, self.partner_model.id)],
+            }
+        )
+        tpl_auto = self.env["riverflow.service"].create(
+            {
+                "name": "Auto Added Tpl",
+                "is_this_a_template": True,
+                "picker_visibility": "auto",
+                "allowed_subject_model_ids": [(4, self.partner_model.id)],
+            }
+        )
+        tpl_pinned = self.env["riverflow.service"].create(
+            {
+                "name": "Auto Added But Pinned Tpl",
+                "is_this_a_template": True,
+                "picker_visibility": "pinned",
+                "allowed_subject_model_ids": [(4, self.partner_model.id)],
+            }
+        )
+        domain_rec = self.env["riverflow.named.domain"].create(
+            {
+                "name": "Test Partner Domain",
+                "applies_to_model_id": self.partner_model.id,
+                "domain": "[]",
+            }
+        )
+        self.env["riverflow.auto.add.service"].create(
+            {
+                "name": "Rule Auto",
+                "domain_id": domain_rec.id,
+                "service_template_id": tpl_auto.id,
+                "active": True,
+            }
+        )
+        self.env["riverflow.auto.add.service"].create(
+            {
+                "name": "Rule Pinned",
+                "domain_id": domain_rec.id,
+                "service_template_id": tpl_pinned.id,
+                "active": True,
+            }
+        )
+
+        wiz = self.env["riverflow.start.service"].with_context(
+            default_res_model="res.partner",
+            default_res_id=self.subject_partner.id,
+        ).create({})
+        by_name = {
+            b["caption"].strip(): b["section"]
+            for b in wiz.transition_buttons_json["buttons"]
+            if b.get("is_template") and b["indent_level"] == 0
+        }
+        self.assertNotIn(tpl_hidden.name, by_name)
+        self.assertEqual(by_name.get(tpl_more.name), "more")
+        self.assertEqual(by_name.get(tpl_auto.name), "more")
+        self.assertEqual(by_name.get(tpl_pinned.name), "primary")
+        self.assertEqual(by_name.get(self.template_for_partner.name), "primary")
+
+    def test_start_transition_filtering_and_template_authoring_bypass(self):
+        """Hidden or subject-scoped blank start transitions are filtered in normal Add Service,
+        while Template Authoring (New Service Template or + Add Child Service on a template)
+        exposes all workflows and restricted/hidden templates without placement errors."""
+        service_model = self.env["ir.model"]._get("riverflow.service")
+        default_action = self.env.ref("riverflow.transition_action_default")
+
+        wf_hidden = self.env["riverflow.workflow"].create(
+            {"name": "Restricted WF", "model_id": service_model.id}
+        )
+        st_hidden = self.env["riverflow.state"].create(
+            {"name": "Start", "workflow_id": wf_hidden.id, "sequence": 10}
+        )
+        tr_hidden = self.env["riverflow.transition"].create(
+            {
+                "name": "Start",
+                "from_state_id": False,
+                "to_state_id": st_hidden.id,
+                "action_id": default_action.id,
+                "show_in_start_wizard": False,
+            }
+        )
+
+        wf_scoped = self.env["riverflow.workflow"].create(
+            {"name": "Partner Only Blank WF", "model_id": service_model.id}
+        )
+        st_scoped = self.env["riverflow.state"].create(
+            {"name": "Create", "workflow_id": wf_scoped.id, "sequence": 10}
+        )
+        tr_scoped = self.env["riverflow.transition"].create(
+            {
+                "name": "Create",
+                "from_state_id": False,
+                "to_state_id": st_scoped.id,
+                "action_id": default_action.id,
+                "show_in_start_wizard": True,
+                "allowed_subject_model_ids": [(4, self.partner_model.id)],
+            }
+        )
+
+        # Standalone: neither hidden nor partner-scoped blank transition appears
+        wiz_standalone = self.env["riverflow.start.service"].create({})
+        tr_ids_standalone = {
+            b["context"]["transition_id"]
+            for b in wiz_standalone.transition_buttons_json["buttons"]
+            if not b.get("is_template")
+        }
+        self.assertNotIn(tr_hidden.id, tr_ids_standalone)
+        self.assertNotIn(tr_scoped.id, tr_ids_standalone)
+
+        # On partner: partner-scoped appears with clean workflow caption; hidden stays hidden
+        wiz_partner = self.env["riverflow.start.service"].with_context(
+            default_res_model="res.partner",
+            default_res_id=self.subject_partner.id,
+        ).create({})
+        blank_by_id = {
+            b["context"]["transition_id"]: b["caption"]
+            for b in wiz_partner.transition_buttons_json["buttons"]
+            if not b.get("is_template")
+        }
+        self.assertNotIn(tr_hidden.id, blank_by_id)
+        self.assertEqual(blank_by_id.get(tr_scoped.id), "Partner Only Blank WF")
+
+        # Authoring a child inside a service template: bypasses hide & subject filters,
+        # excludes self to avoid recursion, and lets a restricted template be cloned as a child.
+        parent_tpl = self.env["riverflow.service"].create(
+            {"name": "Authoring Root Tpl", "is_this_a_template": True}
+        )
+        wiz_author_child = self.env["riverflow.start.service"].with_context(
+            default_parent_id=parent_tpl.id,
+        ).create({})
+        payload_author = wiz_author_child.transition_buttons_json
+        self.assertTrue(payload_author.get("is_template_authoring"))
+        author_tr_ids = {
+            b["context"]["transition_id"]
+            for b in payload_author["buttons"]
+            if not b.get("is_template")
+        }
+        author_tpl_names = {
+            b["caption"].strip()
+            for b in payload_author["buttons"]
+            if b.get("is_template") and b["indent_level"] == 0
+        }
+        self.assertIn(tr_hidden.id, author_tr_ids)
+        self.assertIn(tr_scoped.id, author_tr_ids)
+        self.assertIn("For Partner", author_tpl_names)
+        self.assertNotIn("Authoring Root Tpl", author_tpl_names)
+
+        # Cloning a subject-restricted template as a child inside parent_tpl succeeds without UserError
+        action = wiz_author_child.with_context(
+            template_service_id=self.template_for_partner.id,
+            default_parent_id=parent_tpl.id,
+        ).action_apply_template()
+        cloned_child = self.env["riverflow.service"].browse(action["res_id"])
+        self.assertEqual(cloned_child.parent_id, parent_tpl)
+        self.assertTrue(cloned_child.is_root_a_template)
+
+    def test_archived_root_template_does_not_leak_children(self):
+        """An archived root template whose children are still active must not leak
+        orphaned child rows into the Add Service picker payload."""
+        archived_root = self.env["riverflow.service"].create(
+            {
+                "name": "Archived Parent Tpl",
+                "is_this_a_template": True,
+                "allowed_subject_model_ids": [(4, self.partner_model.id)],
+            }
+        )
+        orphan_child = self.env["riverflow.service"].create(
+            {
+                "name": "Orphan Child Step",
+                "parent_id": archived_root.id,
+            }
+        )
+        archived_root.active = False
+        self.assertTrue(orphan_child.active)
+
+        wiz = self.env["riverflow.start.service"].with_context(
+            default_res_model="res.partner",
+            default_res_id=self.subject_partner.id,
+        ).create({})
+        captions = [b["caption"].strip() for b in wiz.transition_buttons_json["buttons"]]
+        self.assertNotIn("Archived Parent Tpl", captions)
+        self.assertNotIn("Orphan Child Step", captions)

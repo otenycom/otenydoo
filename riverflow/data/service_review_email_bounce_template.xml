@@ -9,5 +9,6 @@
         <field name="is_this_a_template" eval="True" />
         <field name="workflow_id" ref="workflow_service_task" />
         <field name="state_id" ref="state_task_not_started" />
+        <field name="picker_visibility">hidden</field>
     </record>
 </odoo>

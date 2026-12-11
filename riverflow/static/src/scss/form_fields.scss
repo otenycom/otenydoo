@@ -31,3 +31,51 @@
         grid-template-columns: 150px minmax(0, 1fr);
     }
 }
+
+// Keep all editable fields visually consistent and clearly outlined across
+// every form view (full-page forms and modal dialogs alike), even when empty
+// and not hovered. Odoo sets --o-input-border-color to transparent on
+// non-required inputs until hover (form_controller.scss), leaving empty
+// optional fields (such as Contract End Date or Internal Note) blank against
+// the form surface. Outrank Odoo's selector so required, invalid, hover, and
+// focus states stay distinct.
+.o_form_view {
+    .o_field_widget:not(.o_field_invalid):not(.o_readonly_modifier) {
+        .o_input {
+            --o-input-background-color: #{$o-gray-100};
+        }
+
+        &.o_field_html .odoo-editor-editable {
+            border-bottom: $input-border-width solid $o-gray-500;
+            padding: $o-input-padding-y $o-input-padding-x;
+            background-color: $o-gray-100;
+
+            &:hover {
+                border-bottom-color: $o-gray-700;
+            }
+
+            &:focus {
+                border-bottom-color: $o-action;
+            }
+        }
+
+        &.o_field_html.o_required_modifier .odoo-editor-editable {
+            border-bottom-color: $o-input-border-required;
+        }
+    }
+
+    &:not(.o_field_highlight),
+    &.o_field_highlight {
+        .o_field_widget:not(.o_field_invalid):not(.o_required_modifier) {
+            &:not(.o_readonly_modifier) {
+                .o_input:not(:hover):not(:focus) {
+                    --o-input-border-color: #{$o-gray-500};
+                }
+
+                .o_input:hover:not(:focus) {
+                    --o-input-border-color: #{$o-gray-700};
+                }
+            }
+        }
+    }
+}

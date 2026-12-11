@@ -7,9 +7,10 @@
                 <sheet>
                     <field name="start_transition_ids" invisible="1" />
                     <field name="has_templates" invisible="1" />
+                    <field name="is_template_authoring" invisible="1" />
                     <field name="selected_template_ids" invisible="1" />
                     <field name="transition_buttons_json" widget="transition_buttons" style="width: 100%" />
-                    <group class="mt-2 mb-0" invisible="not has_templates">
+                    <group class="mt-2 mb-0" invisible="not has_templates or is_template_authoring">
                         <field name="project_deadline" placeholder="Select deadline date" />
                     </group>
                     <group name="save_check">

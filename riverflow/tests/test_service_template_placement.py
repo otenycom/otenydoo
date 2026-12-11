@@ -573,3 +573,51 @@ class TestWizardTemplateFiltering(TransactionCase):
         self.assertEqual(str(created.project_deadline), "2027-01-15")
         self.assertEqual(created.res_model, "res.partner")
         self.assertEqual(created.res_id, self.subject_partner.id)
+
+    def test_add_child_service_prefills_parent_deadline_and_authoring_skips_deadline(self):
+        """Adding a child service on a real service pre-fills Deadline from the parent;
+        adding a child template in Template authoring mode hides/skips the calendar Deadline."""
+        parent_svc = self.env["riverflow.service"].create(
+            {
+                "name": "Parent Transport",
+                "res_model": "res.partner",
+                "res_id": self.subject_partner.id,
+                "use_project_deadline_from": "self",
+                "project_deadline": "2027-02-20",
+            }
+        )
+        act = parent_svc.add_child_service()
+        self.assertEqual(act["name"], "Add Child Service to: Parent Transport")
+        wiz = self.env["riverflow.start.service"].with_context(**act["context"]).create({})
+        self.assertFalse(wiz.is_template_authoring)
+        self.assertEqual(str(wiz.project_deadline), "2027-02-20")
+
+        wiz.selected_template_ids = [self.template_for_partner.id]
+        result = wiz.with_context(**act["context"]).action_save()
+        self.assertFalse(wiz._save_check_is_held(result))
+        child_svc = self.env["riverflow.service"].browse(result["res_id"])
+        self.assertEqual(child_svc.parent_id, parent_svc)
+        self.assertEqual(str(child_svc.project_deadline), "2027-02-20")
+
+        # Template authoring mode (+ Add Child Service on a template): no calendar deadline required
+        parent_tpl = self.env["riverflow.service"].create(
+            {"name": "Parent Exam Template", "is_this_a_template": True}
+        )
+        tpl_act = parent_tpl.add_child_service()
+        tpl_wiz = self.env["riverflow.start.service"].with_context(**tpl_act["context"]).create({})
+        self.assertTrue(tpl_wiz.is_template_authoring)
+        self.assertFalse(tpl_wiz.project_deadline)
+
+        # Clicking Create with no template still holds with missing_template only (never missing_deadline)
+        held = tpl_wiz.with_context(**tpl_act["context"]).action_save()
+        self.assertTrue(tpl_wiz._save_check_is_held(held))
+        self.assertEqual([f["kind"] for f in tpl_wiz.save_check_findings], ["missing_template"])
+
+        # Selecting a template creates the child template without a hardcoded calendar deadline
+        tpl_wiz.selected_template_ids = [self.template_for_partner.id]
+        created_act = tpl_wiz.with_context(**tpl_act["context"]).action_save()
+        self.assertFalse(tpl_wiz._save_check_is_held(created_act))
+        cloned_child = self.env["riverflow.service"].browse(created_act["res_id"])
+        self.assertEqual(cloned_child.parent_id, parent_tpl)
+        self.assertTrue(cloned_child.is_root_a_template)
+        self.assertFalse(cloned_child.project_deadline)

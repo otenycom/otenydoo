@@ -20,7 +20,7 @@ The picker adapts automatically to where you opened it so you only see templates
 | **Log Entry → + Add Service** | A service linked to that crew member's placement | `Book Hotel`, `Doctor or Dentist Appointment`, `Generate Documents`, `Medical+Riverbook`, `SAB Appointment Riverbook`, `Taxi Order`, `Train Ticket`, blank `Other Charge`, `Send Email`, `Task` |
 | **Employee → + Add Service** | A service linked directly to the employee | `Generate Documents`, blank `Other Charge`, `Send Email`, `Task`, plus auto-added HR templates under **Show auto-added & other templates** |
 | **Ship → + Add Service** | A service linked to a ship | `Generate Documents`, blank `Send Email`, `Task`, plus ship credential templates under **Show auto-added & other templates** |
-| **Parent Service → + Add Child Service** | A child service inside that parent service | `Book Flight (Journey)`, `Book Hotel`, `Taxi Order`, `Train Ticket`, blank `Send Email`, `Task` |
+| **Parent Service → + Add Child Service** | A child service inside that parent service (pre-fills **Deadline** from the parent service) | `Book Flight (Journey)`, `Book Hotel`, `Taxi Order`, `Train Ticket`, blank `Send Email`, `Task` |
 
 #### Starting a standalone service (**Radar → New → New Service**)
 
@@ -81,6 +81,7 @@ Service templates live under **Services → Templates** (in the Radar top menu o
 2. Click **+ Add Child Service**.
 3. Because the parent is a template (`is_root_a_template = True`), the picker automatically opens in **Template authoring mode**:
    - **All workflows and restricted templates are unlocked.** You can add workflows that users cannot start blank (for example `Payment Request`, `Arrange Work Permit`, or `Send Notification`) and you can clone child-only, hidden, or subject-restricted templates without placement errors.
+   - **No fixed calendar Deadline is asked.** Templates use relative deadlines, so the **Deadline** field is hidden in Template authoring mode.
    - **Self-cloning is blocked automatically** so a template cannot be added inside its own tree.
 
 ![Template Authoring mode when clicking Add Child Service on a service template](img/template-authoring-add-child.png)

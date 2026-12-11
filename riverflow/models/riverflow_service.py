@@ -1316,7 +1316,7 @@ class Service(models.Model):
         # to set more default field values
         return {
             "type": "ir.actions.act_window",
-            "name": "Add Service to: " + self.name,
+            "name": "Add Child Service to: " + self.name,
             "view_mode": "form",
             "res_model": "riverflow.start.service",
             "context": {

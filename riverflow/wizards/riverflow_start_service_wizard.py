@@ -9,17 +9,29 @@ class ServiceNewWizard(models.TransientModel):
 
     _workflow_model = "riverflow.service"
 
-    project_deadline = fields.Date(string="Deadline")
+    def _default_project_deadline(self):
+        if self._is_template_authoring():
+            return False
+        parent = self._get_effective_parent()
+        return parent.project_deadline if parent and parent.project_deadline else False
+
+    project_deadline = fields.Date(
+        string="Deadline",
+        default=lambda self: self._default_project_deadline(),
+    )
     selected_template_ids = fields.Json(default=list)
-    has_templates = fields.Boolean(compute="_compute_has_templates")
+    has_templates = fields.Boolean(compute="_compute_picker_flags")
+    is_template_authoring = fields.Boolean(compute="_compute_picker_flags")
 
     @api.depends("transition_buttons_json")
-    def _compute_has_templates(self):
+    def _compute_picker_flags(self):
         for wizard in self:
-            buttons = (wizard.transition_buttons_json or {}).get("buttons", [])
+            payload = wizard.transition_buttons_json or {}
+            buttons = payload.get("buttons", [])
             wizard.has_templates = any(
                 b.get("is_template") and b.get("indent_level") == 0 for b in buttons
             )
+            wizard.is_template_authoring = bool(payload.get("is_template_authoring"))
 
     def _save_check(self):
         findings = super()._save_check()
@@ -31,7 +43,7 @@ class ServiceNewWizard(models.TransientModel):
                     "message": _("Select at least one template before clicking Create."),
                 }
             )
-        if not self.project_deadline:
+        if not self._is_template_authoring() and not self.project_deadline:
             findings.append(
                 {
                     "level": "error",
@@ -48,12 +60,13 @@ class ServiceNewWizard(models.TransientModel):
             if key in self.env.context:
                 context[key] = self.env.context[key]
 
+        deadline = False if self._is_template_authoring() else self.project_deadline
         first_root_id = None
         for template_id in self.selected_template_ids or []:
             new_services = (
                 self.env["riverflow.service"]
                 .with_context(context)
-                ._create_services_from_template(template_id, self.project_deadline)
+                ._create_services_from_template(template_id, deadline)
             )
             if first_root_id is None and new_services:
                 first_root_id = new_services.ids[0]

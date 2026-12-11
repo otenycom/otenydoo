@@ -302,16 +302,21 @@ export class TransitionButtons extends Component {
     }
 
     async executeTransition(button) {
-        await this.saveRecords();
+        const isStartTransition = button.action === "action_start_transition";
+        if (!isStartTransition) {
+            await this.saveRecords();
+        }
 
+        const resId = this.targetId();
         const action = {
             type: "object",
-            resId: this.targetId(),
+            resId,
+            resIds: resId ? [resId] : [],
             name: button.action,
             resModel: this.targetModel(),
             context: button.context,
             onClose: (closeParams) => this.reloadAfterTransition(closeParams),
-        }
+        };
         await this.action.doActionButton(action);
     }
 

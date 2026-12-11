@@ -32,26 +32,24 @@
     }
 }
 
-// Keep all editable fields visually consistent and clearly outlined across
-// every form view (full-page forms and modal dialogs alike), even when empty
-// and not hovered. Odoo sets --o-input-border-color to transparent on
-// non-required inputs until hover (form_controller.scss), leaving empty
-// optional fields (such as Contract End Date or Internal Note) blank against
-// the form surface. Outrank Odoo's selector so required, invalid, hover, and
-// focus states stay distinct.
+// Show a subtle bottom border on blank editable fields across every form view
+// (full-page forms and modal dialogs alike), while populated fields keep
+// Odoo's native borderless look at rest. Blank optional fields
+// (.o_editable_empty) get a soft 1px border (50% mix of $o-gray-500 toward the
+// view background); blank required fields (.o_required_empty) get a 2px red
+// ($o-danger) border. Outrank Odoo's form_controller.scss rule so hover,
+// focus, and invalid states keep Odoo's own colours.
 .o_form_view {
-    .o_field_widget:not(.o_field_invalid):not(.o_readonly_modifier) {
-        .o_input {
-            --o-input-background-color: #{$o-gray-100};
-        }
+    $-empty-border: mix($o-gray-500, $o-view-background-color, 50%);
+    $-required-empty-border: mix($o-danger, $o-view-background-color, 75%);
 
+    .o_field_widget.o_editable_empty:not(.o_field_invalid):not(.o_readonly_modifier) {
         &.o_field_html .odoo-editor-editable {
-            border-bottom: $input-border-width solid $o-gray-500;
+            border-bottom: $input-border-width solid $-empty-border;
             padding: $o-input-padding-y $o-input-padding-x;
-            background-color: $o-gray-100;
 
             &:hover {
-                border-bottom-color: $o-gray-700;
+                border-bottom-color: $o-gray-500;
             }
 
             &:focus {
@@ -59,21 +57,36 @@
             }
         }
 
-        &.o_field_html.o_required_modifier .odoo-editor-editable {
-            border-bottom-color: $o-input-border-required;
+        &.o_field_html.o_required_empty .odoo-editor-editable {
+            border-bottom: 2px solid $-required-empty-border;
         }
     }
 
     &:not(.o_field_highlight),
     &.o_field_highlight {
-        .o_field_widget:not(.o_field_invalid):not(.o_required_modifier) {
-            &:not(.o_readonly_modifier) {
+        .o_field_widget.o_editable_empty:not(.o_field_invalid):not(.o_readonly_modifier) {
+            &:not(.o_required_empty) {
                 .o_input:not(:hover):not(:focus) {
-                    --o-input-border-color: #{$o-gray-500};
+                    --o-input-border-color: #{$-empty-border};
                 }
 
                 .o_input:hover:not(:focus) {
-                    --o-input-border-color: #{$o-gray-700};
+                    --o-input-border-color: #{$o-gray-500};
+                }
+            }
+
+            &.o_required_empty {
+                .o_input:not(:hover):not(:focus),
+                .o_input:hover:not(:focus) {
+                    --o-input-border-color: #{$-required-empty-border};
+                }
+
+                .o_input {
+                    border-bottom-width: 2px;
+                }
+
+                .o_input .o_input {
+                    border-bottom-width: 0;
                 }
             }
         }

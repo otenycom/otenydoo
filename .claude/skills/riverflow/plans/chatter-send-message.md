@@ -18,9 +18,10 @@ Basecamp:
 e-mail history, **Reply All** label, and the full signature on every reply and forward
 (§ 11); test to-do
 [BC 10581384791](https://3.basecamp.com/5527227/buckets/38887735/todos/10581384791).
-Follow-up built on 8-Dec-2026 in otenydoo `main`: replies in a forward
-side-conversation stay separate from the main thread (§ 12); Basecamp
-[BC 10586847023](https://3.basecamp.com/5527227/buckets/38887735/todos/10586847023).*
+Follow-up built on 8-Dec-2026 in otenydoo `main` (`fe3b6d1`; pinned in radar `32726f958`; on
+production since 8-Dec-2026): replies in a forward side-conversation stay separate from the main
+thread (§ 12); Basecamp
+[BC 10586847023](https://3.basecamp.com/5527227/buckets/38887735/todos/10586847023) (in Test).*
 
 ## 1. Why
 

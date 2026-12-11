@@ -7,6 +7,7 @@ import {
     mockService,
     models,
     mountView,
+    onRpc,
 } from "@web/../tests/web_test_helpers";
 import { defineMailModels } from "@mail/../tests/mail_test_helpers";
 
@@ -23,12 +24,14 @@ class StartServiceMock extends models.Model {
     _name = "picker.start.service";
 
     name = fields.Char();
+    selected_template_ids = fields.Json();
     transition_buttons_json = fields.Json();
 
     _records = [
         {
             id: 1,
             name: "Log Entry Picker",
+            selected_template_ids: [],
             transition_buttons_json: {
                 layout: "full_list",
                 context_hint: "",
@@ -103,6 +106,7 @@ defineModels([StartServiceMock]);
 const ARCH = `
     <form>
         <sheet>
+            <field name="selected_template_ids" invisible="1"/>
             <field name="transition_buttons_json" widget="transition_buttons" nolabel="1"/>
         </sheet>
     </form>`;
@@ -151,24 +155,25 @@ test("unified picker groups common templates, blank services, collapsed auto-add
 });
 
 test.tags("desktop");
-test("inline validation replaces warning toasts when clicking Create without selection or deadline", async () => {
-    let toasted = false;
-    mockService("notification", {
-        add() {
-            toasted = true;
-        },
+test("ticking templates syncs selected_template_ids on the wizard record with no custom footer", async () => {
+    let savedVals = null;
+    onRpc("picker.start.service", "web_save", ({ args }) => {
+        savedVals = args[1];
     });
     await mountView({ type: "form", resModel: "picker.start.service", resId: 1, arch: ARCH });
 
-    await contains(".riverflow_picker_footer button.btn-primary").click();
-    expect(toasted).toBe(false);
-    expect(".riverflow_picker_footer .text-danger").toHaveText(/Select at least one template/);
+    expect(".riverflow_picker_footer").toHaveCount(0);
+    expect("#rf_tpl_0").not.toBeChecked();
 
     await contains("#rf_tpl_0").click();
-    expect(".riverflow_picker_footer button.btn-primary").toHaveText("Create (1)");
-    expect(".riverflow_picker_footer .text-danger").toHaveCount(0);
+    expect("#rf_tpl_0").toBeChecked();
+    expect(".riverflow_picker_row--template.is-selected").toHaveCount(1);
 
-    await contains(".riverflow_picker_footer button.btn-primary").click();
-    expect(toasted).toBe(false);
-    expect(".riverflow_picker_footer .text-danger").toHaveText(/Select a Deadline date/);
+    await contains(".o_form_button_save").click();
+    expect(savedVals.selected_template_ids).toEqual([10]);
+
+    await contains("#rf_tpl_0").click();
+    expect("#rf_tpl_0").not.toBeChecked();
+    await contains(".o_form_button_save").click();
+    expect(savedVals.selected_template_ids).toEqual([]);
 });

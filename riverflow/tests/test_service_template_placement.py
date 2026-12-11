@@ -536,3 +536,40 @@ class TestWizardTemplateFiltering(TransactionCase):
         captions = [b["caption"].strip() for b in wiz.transition_buttons_json["buttons"]]
         self.assertNotIn("Archived Parent Tpl", captions)
         self.assertNotIn("Orphan Child Step", captions)
+
+    def test_start_service_save_check_missing_deadline_and_template(self):
+        """Clicking Create (action_save) holds via save_check when template or deadline is
+        missing, and creates the service once both are provided."""
+        wiz = self.env["riverflow.start.service"].with_context(
+            default_res_model="res.partner",
+            default_res_id=self.subject_partner.id,
+        ).create({})
+
+        # Neither template nor deadline -> holds with both error findings
+        res = wiz.action_save()
+        self.assertTrue(wiz._save_check_is_held(res))
+        self.assertEqual(wiz.save_check_state, "error")
+        kinds = {f["kind"] for f in wiz.save_check_findings}
+        self.assertEqual(kinds, {"missing_template", "missing_deadline"})
+
+        # Template ticked, deadline still missing -> holds with missing_deadline only
+        wiz.selected_template_ids = [self.template_for_partner.id]
+        res = wiz.action_save()
+        self.assertTrue(wiz._save_check_is_held(res))
+        self.assertEqual(wiz.save_check_state, "error")
+        self.assertEqual([f["kind"] for f in wiz.save_check_findings], ["missing_deadline"])
+
+        # Deadline filled -> passes save_check, clears findings, and creates the service
+        wiz.project_deadline = "2027-01-15"
+        action = wiz.with_context(
+            default_res_model="res.partner",
+            default_res_id=self.subject_partner.id,
+        ).action_save()
+        self.assertFalse(wiz._save_check_is_held(action))
+        self.assertFalse(wiz.save_check_findings)
+        self.assertEqual(action["res_model"], "riverflow.service")
+        created = self.env["riverflow.service"].browse(action["res_id"])
+        self.assertEqual(created.name, "For Partner")
+        self.assertEqual(str(created.project_deadline), "2027-01-15")
+        self.assertEqual(created.res_model, "res.partner")
+        self.assertEqual(created.res_id, self.subject_partner.id)

@@ -1,13 +1,70 @@
-from odoo import models, _, fields
+from odoo import api, models, _, fields
 from odoo.tools.misc import clean_context
 
 
 class ServiceNewWizard(models.TransientModel):
     _name = "riverflow.start.service"
-    _inherit = "riverflow.start.wizard"
+    _inherit = ["riverflow.start.wizard", "riverflow.save.check.mixin"]
     _description = "Service Start Transition selection Wizard"
 
     _workflow_model = "riverflow.service"
+
+    project_deadline = fields.Date(string="Deadline")
+    selected_template_ids = fields.Json(default=list)
+    has_templates = fields.Boolean(compute="_compute_has_templates")
+
+    @api.depends("transition_buttons_json")
+    def _compute_has_templates(self):
+        for wizard in self:
+            buttons = (wizard.transition_buttons_json or {}).get("buttons", [])
+            wizard.has_templates = any(
+                b.get("is_template") and b.get("indent_level") == 0 for b in buttons
+            )
+
+    def _save_check(self):
+        findings = super()._save_check()
+        if not self.selected_template_ids:
+            findings.append(
+                {
+                    "level": "error",
+                    "kind": "missing_template",
+                    "message": _("Select at least one template before clicking Create."),
+                }
+            )
+        if not self.project_deadline:
+            findings.append(
+                {
+                    "level": "error",
+                    "kind": "missing_deadline",
+                    "message": _("Select a Deadline date before creating services."),
+                }
+            )
+        return findings
+
+    def action_save(self):
+        self.ensure_one()
+        context = clean_context(self.env.context)
+        for key in ("default_res_model", "default_res_id", "default_parent_id", "default_is_this_a_template"):
+            if key in self.env.context:
+                context[key] = self.env.context[key]
+
+        first_root_id = None
+        for template_id in self.selected_template_ids or []:
+            new_services = (
+                self.env["riverflow.service"]
+                .with_context(context)
+                ._create_services_from_template(template_id, self.project_deadline)
+            )
+            if first_root_id is None and new_services:
+                first_root_id = new_services.ids[0]
+
+        return {
+            "type": "ir.actions.act_window",
+            "res_model": "riverflow.service",
+            "res_id": first_root_id,
+            "view_mode": "form",
+            "target": "current",
+        }
 
     def _get_effective_parent(self, ctx=None):
         ctx = ctx if ctx is not None else self.env.context

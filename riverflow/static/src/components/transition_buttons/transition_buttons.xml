@@ -8,11 +8,11 @@
         <span t-att-class="this.stateClass()" t-esc="this.text()" />
     </t>
     <t t-name="riverflow.TransitionButtons.TemplateRow">
-        <div class="riverflow_picker_row riverflow_picker_row--template" t-att-class="{'is-selected': button.checked}">
+        <div class="riverflow_picker_row riverflow_picker_row--template" t-att-class="{'is-selected': this.isTemplateSelected(button)}">
             <input type="checkbox"
                 class="form-check-input"
                 t-att-id="'rf_tpl_' + button.index"
-                t-att-checked="button.checked"
+                t-att-checked="this.isTemplateSelected(button)"
                 t-on-click.stop="() => this.toggleCheckbox(button.index)" />
             <label class="riverflow_picker_label" t-att-for="'rf_tpl_' + button.index">
                 <span t-att-class="this.buttonIconClass(button)" />
@@ -138,31 +138,6 @@
                         </t>
                     </t>
                 </div>
-
-                <t t-if="this.hasTemplates()">
-                    <div class="riverflow_picker_footer">
-                        <div class="riverflow_picker_deadline_row">
-                            <label class="col-form-label me-2 mb-0">Deadline</label>
-                            <div class="riverflow_picker_deadline_input">
-                                <DateTimeInput
-                                    type="'date'"
-                                    value="state.projectDeadline"
-                                    onChange.bind="onDeadlineChanged"
-                                    placeholder="'Select deadline date'"
-                                />
-                            </div>
-                            <button type="button"
-                                class="btn btn-primary ms-auto"
-                                t-on-click.prevent="() => this.executeSelectedTransitions()"
-                                accesskey="s">
-                                <t t-esc="this.selectedTemplateCount() > 0 ? 'Create (' + this.selectedTemplateCount() + ')' : 'Create'" />
-                            </button>
-                        </div>
-                        <t t-if="state.validationMessage">
-                            <div class="text-danger small mt-1" role="alert" t-esc="state.validationMessage" />
-                        </t>
-                    </div>
-                </t>
             </div>
         </t>
         <t t-elif="this.useFormHeaderLayout()">

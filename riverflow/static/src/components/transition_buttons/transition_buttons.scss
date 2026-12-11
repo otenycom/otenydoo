@@ -198,22 +198,4 @@
     .riverflow_picker_standalone_hint {
         color: $text-muted;
     }
-
-    .riverflow_picker_footer {
-        margin-top: 0.5rem;
-        padding-top: 0.6rem;
-        border-top: $border-width solid $border-color;
-    }
-
-    .riverflow_picker_deadline_row {
-        display: flex;
-        align-items: center;
-        gap: 0.5rem;
-        flex-wrap: wrap;
-    }
-
-    .riverflow_picker_deadline_input {
-        min-width: 180px;
-        flex: 0 1 240px;
-    }
 }

@@ -5,13 +5,12 @@ import { standardFieldProps } from "@web/views/fields/standard_field_props";
 import { Component, onWillRender, useEffect, useExternalListener, useRef, useState } from "@odoo/owl";
 import { useService } from "@web/core/utils/hooks";
 import { throttleForAnimation } from "@web/core/utils/timing";
-import { DateTimeInput } from "@web/core/datetime/datetime_input";
 import { Dropdown } from "@web/core/dropdown/dropdown";
 import { DropdownItem } from "@web/core/dropdown/dropdown_item";
 
 export class TransitionButtons extends Component {
     static template = "riverflow.TransitionButtons";
-    static components = { DateTimeInput, Dropdown, DropdownItem };
+    static components = { Dropdown, DropdownItem };
     static props = {
         ...standardFieldProps,
         maxButtons: { type: String, optional: true },
@@ -25,15 +24,13 @@ export class TransitionButtons extends Component {
         this.notification = useService("notification");
         this.inputRef = useRef("inputElement");
         this.searchInputRef = useRef("searchInput");
-        this.projectDeadlineInput = useRef("projectDeadlineInput");
         this.headerButtonsRef = useRef("headerButtons");
         this.headerDropdownRef = useRef("headerDropdown");
         this.expandedTemplates = new Set();
         this.state = useState({
-            projectDeadline: null,
             searchQuery: "",
             showMoreTemplates: false,
-            validationMessage: "",
+            selectedIds: [],
         });
 
 
@@ -397,8 +394,17 @@ export class TransitionButtons extends Component {
         );
     }
 
-    selectedTemplateCount() {
-        return this.buttonDefs().filter((b) => b.is_template && b.indent_level === 0 && b.checked).length;
+    selectedTemplateIds() {
+        if ("selected_template_ids" in (this.props.record.fields || {})) {
+            const val = this.props.record.data.selected_template_ids;
+            return Array.isArray(val) ? val : [];
+        }
+        return this.state.selectedIds;
+    }
+
+    isTemplateSelected(button) {
+        const tplId = button.context?.template_service_id;
+        return Boolean(tplId && this.selectedTemplateIds().includes(tplId));
     }
 
     toggleMoreTemplates() {
@@ -422,67 +428,23 @@ export class TransitionButtons extends Component {
         return this.expandedTemplates.has(index);
     }
 
-    toggleCheckbox(buttonIndex) {
+    async toggleCheckbox(buttonIndex) {
         const button = this.buttonDefs().find((b) => b.index === buttonIndex);
-        if (!button) return;
+        if (!button || button.indent_level !== 0) return;
+        const tplId = button.context?.template_service_id;
+        if (!tplId) return;
 
-        // Only toggle if it's a top-level item
-        if (button.indent_level === 0) {
-            button.checked = !button.checked;
-            this.state.validationMessage = "";
-            this.render();
+        const current = this.selectedTemplateIds();
+        const next = current.includes(tplId)
+            ? current.filter((id) => id !== tplId)
+            : [...current, tplId];
+
+        if ("selected_template_ids" in (this.props.record.fields || {})) {
+            await this.props.record.update({ selected_template_ids: next });
+        } else {
+            this.state.selectedIds = next;
         }
-    }
-
-    // Add method to handle deadline changes
-    onDeadlineChanged(date) {
-        this.state.projectDeadline = date;
-        this.state.validationMessage = "";
-    }
-
-    async executeSelectedTransitions() {
-        // Only consider top-level templates
-        const selectedButtons = this.buttonDefs().filter(
-            button => button.is_template && button.checked && button.indent_level === 0
-        );
-
-        if (selectedButtons.length === 0) {
-            this.state.validationMessage = "Select at least one template before clicking Create.";
-            return false;
-        }
-
-        // Deadline is required when creating services from templates
-        if (!this.state.projectDeadline) {
-            this.state.validationMessage = "Select a Deadline date before creating services.";
-            return false;
-        }
-
-        this.state.validationMessage = "";
-        await this.saveRecords();
-
-        // Read the deadline from the state instead of input field
-        const projectDeadline = this.state.projectDeadline;
-
-        // Execute transitions in sequence
-        for (const button of selectedButtons) {
-            // Add the deadline to the context if it exists
-            const context = {
-                ...button.context,
-                ...(projectDeadline && { default_project_deadline: projectDeadline })
-            };
-
-            const action = {
-                type: "object",
-                resId: this.targetId(),
-                name: button.action,
-                resModel: this.targetModel(),
-                context: context,
-                onClose: (closeParams) => this.reloadAfterTransition(closeParams),
-            };
-            await this.action.doActionButton(action);
-        }
-
-        return true;
+        this.render();
     }
 }
 

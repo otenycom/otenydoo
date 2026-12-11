@@ -30,7 +30,7 @@ When you open **Radar → New → New Service**, a muted note at the top reminds
 
 1. Tick one or more templates (for example **Praktijk Examen Matroos** or **VHF Exam**), pick a **Deadline**, and click **Create**.
 2. Or click a **Blank** row (**Send Email** or **Task**) to open its start transition wizard immediately in one click.
-3. If you click **Create** without selecting a template or a **Deadline**, an inline validation message appears directly under the **Deadline** row (no pop-up toast).
+3. If you click **Create** without selecting a template or a **Deadline**, Riverflow's standard **save check** box appears directly above the **Create** button in the bottom-left corner and keeps your selected templates checked.
 
 #### Starting a service on a record (**+ Add Service**)
 

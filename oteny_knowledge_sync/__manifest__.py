@@ -1,6 +1,6 @@
 {
     "name": "Oteny Knowledge Sync",
-    "version": "19.0.2.204",
+    "version": "19.0.2.205",
     "summary": "Publish every repository's agent skills (.claude/skills) as locked articles, one tree per root.",
     "description": """
 Walks the ``.claude/skills`` folder of every configured root and mirrors it into

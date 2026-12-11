@@ -258,7 +258,7 @@ class ServiceNewWizard(models.TransientModel):
             )
         elif not res_model and not is_child_add and not recurring_only:
             transition_buttons["context_hint"] = _(
-                "Creating a standalone service (not linked to a log entry, employee, or ship). "
+                "Creating a standalone service (not linked to a record). "
                 "To add a service for a specific record, open that record and click + Add Service."
             )
         elif res_model and not is_child_add and not recurring_only:

@@ -16,15 +16,16 @@ The picker adapts automatically to where you opened it so you only see templates
 
 | Where you click | What you are creating | Examples |
 |---|---|---|
-| **Radar → New → New Service** | A **standalone service** with no linked log entry, employee, or ship | Group Events (`Praktijk Examen Matroos`, `VHF Exam`), standalone `Task`, standalone `Send Email` |
+| **Radar → New → New Service** | A **standalone service** with no linked log entry, employee, ship, or contact | Group Events (`Praktijk Examen Matroos`, `VHF Exam`), standalone `Task`, standalone `Send Email` |
 | **Log Entry → + Add Service** | A service linked to that crew member's placement | `Book Hotel`, `Doctor or Dentist Appointment`, `Generate Documents`, `Medical+Riverbook`, `SAB Appointment Riverbook`, `Taxi Order`, `Train Ticket`, blank `Other Charge`, `Send Email`, `Task` |
 | **Employee → + Add Service** | A service linked directly to the employee | `Generate Documents`, blank `Other Charge`, `Send Email`, `Task`, plus auto-added HR templates under **Show auto-added & other templates** |
 | **Ship → + Add Service** | A service linked to a ship | `Generate Documents`, blank `Send Email`, `Task`, plus ship credential templates under **Show auto-added & other templates** |
+| **Contact → + Add Service** | A service linked to a contact or operator company | Blank `Send Email`, `Task`, plus company templates (such as `Collect Company Register Extract`) under **Show auto-added & other templates** |
 | **Parent Service → + Add Child Service** | A child service inside that parent service (pre-fills **Deadline** from the parent service) | `Book Flight (Journey)`, `Book Hotel`, `Taxi Order`, `Train Ticket`, blank `Send Email`, `Task` |
 
 #### Starting a standalone service (**Radar → New → New Service**)
 
-When you open **Radar → New → New Service**, a muted note at the top reminds you that you are creating a standalone service (not linked to a log entry, employee, or ship) and tells you where to find record-specific templates.
+When you open **Radar → New → New Service**, a muted note at the top reminds you that you are creating a standalone service (not linked to any record) and tells you where to find record-specific templates.
 
 ![Standalone New Service modal showing Group Event templates and blank services](img/add-service-standalone.png)
 
@@ -34,7 +35,7 @@ When you open **Radar → New → New Service**, a muted note at the top reminds
 
 #### Starting a service on a record (**+ Add Service**)
 
-When you open **+ Add Service** on a log entry, employee, or ship, the picker organizes options into three clean layers:
+When you open **+ Add Service** on a log entry, employee, ship, or contact, the picker organizes options into three clean layers:
 
 1. **Common templates** — Everyday manual templates for this record type. Multi-step templates show a child count and an expand arrow (`4 children >`) so you can inspect the child services before creating them.
 2. **Blank services** — Ad-hoc blank workflows permitted on this record type (for example `Other Charge`, `Send Email`, and `Task` on a log entry).
@@ -98,8 +99,8 @@ Enable Developer Mode (`?debug=1`) and open the **Template Settings** tab on the
 |---|---|---|
 | **Can be root service** | Allows the template to appear in top-level **New Service** / **+ Add Service** | Tick on standalone and record-level templates; untick on child-only building blocks (e.g. `Book Flight (Journey)`, attendee templates) |
 | **Can be child service** | Allows the template to appear in **+ Add Child Service** under another service | Tick on reusable child services (`Taxi Order`, `Train Ticket`, `Book Hotel`, `Book Flight (Journey)`); untick on root-only Group Events |
-| **Standalone only (no subject)** | Restricts the template to **Radar → New → New Service** (no log entry, employee, or ship) and triggers the standalone redirect hint on record pickers | Tick on Group Events (`VHF Exam`, `Praktijk Examen Matroos`) and any other subjectless coordination template |
-| **Allowed subjects** | Limits the template to specific record models (e.g. `Logbook Entry`, `Employee`, `Ship`). Empty means any subject (unless **Standalone only** is ticked) | Always set on templates that depend on a record (e.g. `Logbook Entry` for placement services; `Employee`, `Logbook Entry`, `Ship` for `Generate Documents`) |
+| **Standalone only (no subject)** | Restricts the template to **Radar → New → New Service** (no log entry, employee, ship, or contact) and triggers the standalone redirect hint on record pickers | Tick on Group Events (`VHF Exam`, `Praktijk Examen Matroos`) and any other subjectless coordination template |
+| **Allowed subjects** | Limits the template to specific record models (e.g. `Logbook Entry`, `Employee`, `Ship`, `Contact`). Empty means any subject (unless **Standalone only** is ticked) | Always set on templates that depend on a record (e.g. `Logbook Entry` for placement services; `Contact` for company-level services; `Employee`, `Logbook Entry`, `Ship` for `Generate Documents`) |
 | **Add Service visibility** | Controls which section the template appears in inside **Add Service** (`picker_visibility`) | See options below |
 
 #### **Add Service visibility** (`picker_visibility`) options

@@ -294,5 +294,6 @@ platform's own planning docs.
 
 ## Related
 
-- [Testing Guidelines](testing-guidelines.md) — sequential test commands and patterns
+- [Testing Guidelines](testing-guidelines.md) — sequential test commands, troubleshooting, and CI-safe patterns
+- [Testing Patterns and Frontend Tests](testing-patterns-and-frontend.md) — writing Python ORM tests, Hoot JS tests, and browser tests
 - Business repository `AGENTS.md` / `running-tests.md` — test command templates

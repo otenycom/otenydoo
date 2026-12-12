@@ -1,6 +1,6 @@
 ---
 name: oteny-cloud-filestore
-description: Generic Odoo 19 module that keeps the contents of user files (ir.attachment) in an S3-compatible bucket. A production database writes with a key from odoo.conf, a clone reads with a read-only key from system parameters and never writes or deletes. Covers the modes (off, production, clone), the setup, the behaviour on save, read, download and delete, the outage fallback and alert, the catch-up cron, the reverse migration, the known limits and the live tests. Use when you set up the bucket for a database, debug a missing file on a clone, read an outage alert, move files back to the local filestore, or extend the module.
+description: "Generic Odoo 19 module storing ir.attachment files in an S3-compatible bucket. Covers modes (off, production, clone), setup, save/read/download/delete, GDSF read cache, outage fallback, catch-up cron, cloud_dump, and reverse migration."
 sync_to_knowledge: false
 ---
 # Cloud Filestore (oteny_cloud_filestore)
@@ -19,10 +19,8 @@ damage production objects.
 - **AI Agents**: Check the mode of a database before changing a file operation,
   and keep a clone from ever writing to the bucket.
 
-Design decisions D1 to D29 are in
-[design-decisions.md](references/design-decisions.md). Measured timings are in
-[lab-results.md](references/lab-results.md). Live test bucket configuration is
-in [test-store.md](references/test-store.md).
+Measured timings are in [lab-results.md](references/lab-results.md). Live test
+bucket configuration is in [test-store.md](references/test-store.md).
 
 ## The Three Modes
 
@@ -62,7 +60,9 @@ production saves stay local.
    - Internal state parameters (do not edit): `outage_since`,
      `not_server_wide_alerted`.
 4. Add the write key to `odoo.conf` on the production server only, in its own
-   section (D29 — never under `[options]`):
+   section (never under `[options]`, where Odoo 19 logs `unknown option`
+   WARNINGs into `ir_logging`, and never in the database so non-neutralized
+   clones stay read-only):
 
    ```ini
    [oteny_cloud_filestore]
@@ -104,31 +104,39 @@ The object key in the bucket is `key_prefix` + `ir.attachment.store_fname`
   without reading the body. A missing bucket object returns `404` (never an
   empty `200`). Response header `X-Cloud-Filestore` reports `bucket` or `local`
   (omitted in mode off).
-- **Delete**: Local GC removes local files as usual. In production, bucket
-  objects remain for `hold_days` (default 365, minimum 120) from the last
-  delete of that hash. A daily cron deletes expired objects in batches of up to
-  1,000 (`DeleteObjects`) under Odoo's `SHARE` lock on `ir_attachment` (10 s
-  `lock_timeout`), rechecking each hash inside the lock. On a clone, GC drops
-  local files and checklist markers silently with one summary log line.
-- **Read cache (D21)**: Cached files carry an "in bucket" row in
-  `oteny.cloud.filestore.cache` (`_oteny_audit_ignore = True`), written after
-  commit (`_cloud_filestore_cache_mark_after_commit`) so saves never flush the
-  caller transaction. Read counts buffer in worker memory and flush at most
-  once per minute. An hourly cron evicts lowest-value (GDSF) entries down to
-  90% of `cache_limit_mb` after confirming each object via `HEAD`; files read
-  within 5 minutes are protected, and eviction pauses during outages.
+- **Delete**: Local GC removes local files as usual. In production, Odoo's local
+  `checklist/` marker modification time (`os.utime`) tracks `hold_days` (default
+  365, minimum 120) from the last delete of that hash — lost or restored markers
+  only delay deletion and never drop active objects. A daily cron deletes
+  expired objects in batches of up to 1,000 (`DeleteObjects`) under Odoo's
+  `SHARE` lock on `ir_attachment` (10 s `lock_timeout`), rechecking each hash
+  inside the lock. On a clone, GC drops local files and checklist markers
+  silently with one summary log line.
+- **Read cache**: Cached files live at Odoo's normal filestore paths and carry
+  an "in bucket" row in `oteny.cloud.filestore.cache` (`_oteny_audit_ignore =
+  True`), written after commit (`_cloud_filestore_cache_mark_after_commit`) so
+  saves never flush the caller transaction. Read counts buffer in worker memory
+  and flush at most once per minute; batch jobs (`cloud_dump`, reverse
+  migration) bypass the cache. An hourly cron evicts lowest-value GDSF entries
+  (`recent_reads * (1 + (limit / 100) / file_size)`, with `recent_reads` halving
+  daily) down to 90% of `cache_limit_mb` after confirming each object via
+  `HEAD`; files read within 5 minutes are protected, and eviction pauses during
+  outages.
 - **Inspection (debug mode)**: **Settings › Technical › Oteny › Cloud Filestore
   Cache** shows read-only cache rows; the attachment form shows the **Cloud
   Filestore** group (`store_fname`, size, checksum, `cloud_local_only`).
-- **DR copy (`cloud_dump`)**: `odoo-bin --addons-path=<path> cloud_dump -d <db>
-  --into <folder> [--checklist <folder>] [--seed <folder>]` copies every hash
-  used by the database plus `checklist/` markers using only the read key (no
-  bucket listing, D27), tracking state in `.cloud_copy_state.json`. Matching
-  SHA-1 files in `--seed` are hard-linked instead of downloaded; names absent
-  for 30 days are pruned (D23). Exit codes: `0` ok, `1` partial/I/O error, `2`
-  module not installed or mode off, `3` crash, `4` mode on but store unusable.
-  For a business standby setup (three-folder hard-link union), see the
-  consuming business's infrastructure docs.
+- **Backup and DR copy (`cloud_dump`)**: `odoo-bin --addons-path=<path>
+  cloud_dump -d <db> [--with-cloud-files]` writes a standard Odoo zip (with
+  `--with-cloud-files`, downloads every bucket object and clears "in bucket"
+  marks so restores stay local). `cloud_dump -d <db> --into <folder>
+  [--checklist <folder>] [--seed <folder>]` copies every hash used by the
+  database plus `checklist/` markers using only the read key (no bucket
+  listing), tracking state in `.cloud_copy_state.json`. Matching SHA-1 files in
+  `--seed` are hard-linked instead of downloaded; names absent for 30 days are
+  pruned. Exit codes: `0` ok, `1` partial/I/O error, `2` module not installed or
+  mode off, `3` crash, `4` mode on but store unusable. For a business standby
+  setup (three-folder hard-link union), see the consuming business's
+  infrastructure docs.
 
 ## Outages and Catch-Up Cron
 
@@ -164,9 +172,10 @@ Follow this order strictly so the upload cron and saves do not undo downloads:
 
 1. Remove `[oteny_cloud_filestore]` from `odoo.conf` and restart Odoo (switches
    to clone mode).
-2. Run in `odoo-bin shell`, committing each batch, until a batch writes `0`
-   files AND its summary log reports `0` missing objects and no `stopped` or
-   `not written` warnings:
+2. Run in `odoo-bin shell`, committing each batch (which also clears "in
+   bucket" cache marks so downloaded files are never evicted), until a batch
+   writes `0` files AND its summary log reports `0` missing objects and no
+   `stopped` or `not written` warnings:
 
    ```python
    env["ir.attachment"]._cloud_filestore_download_all(limit=500)
@@ -224,9 +233,9 @@ OTENY_CLOUD_FILESTORE_TEST_CONFIG=~/.config/oteny/cloud_filestore_test.ini \
 
 - [x] Core module (modes, upload, read, hold time, outage alerts, reverse job,
   live tests).
-- [x] Streaming downloads (`iter_chunks`), read cache (D21), batched
-  `DeleteObjects`, `cloud_dump --into --seed` DR copy, and progress-reporting
-  upload cron (`_commit_progress`).
+- [x] Streaming downloads (`iter_chunks`), read cache, batched `DeleteObjects`,
+  `cloud_dump --into --seed` DR copy, and progress-reporting upload cron
+  (`_commit_progress`).
 - [x] Live production rollout (21-Oct-2026; `cache_limit_mb=128` since
   22-Oct-2026) and Odoo.sh `test3` rehearsal (~162 ms/upload, ~330 files/min,
   ~243 ms/read in clone mode).
@@ -239,8 +248,8 @@ OTENY_CLOUD_FILESTORE_TEST_CONFIG=~/.config/oteny/cloud_filestore_test.ini \
   remains outside the local filestore.
 - [ ] **Faster initial push**: Parallelize uploads or confirm uploads from the
   `PUT` response instead of a separate confirming `HEAD`.
-- [ ] **D25 module-load gap**: Files created during `-u` by a module loaded
-  before `oteny_cloud_filestore` get `cloud_local_only = NULL` and upload
-  unnecessarily (harmless, no data loss).
+- [ ] **Module-load gap**: Files created during `-u` by a module loaded before
+  `oteny_cloud_filestore` get `cloud_local_only = NULL` and upload unnecessarily
+  (harmless, no data loss).
 - [ ] **Operational checks (confirm if closed)**: Verify `dev/odoosh-test3/`
   test prefix cleanup and the standby 50-file offline attachment check.

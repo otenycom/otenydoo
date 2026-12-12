@@ -1,11 +1,7 @@
 ---
 name: oteny-bot
 sync_to_knowledge: false
-description: >
-  Generic Odoo host for a company's Oteny bot. Covers oteny.bot, Bot Activity
-  sessions, the login-dance latch, and the derived one-live-slot operator UI
-  on /odoo/oteny-bots. Use when a staff operator debugs a stuck Hand, a stuck
-  sign-in dance, or silent Discuss. Agent-only (not published to Knowledge).
+description: "Generic Odoo host for an Oteny bot: oteny.bot, Bot Activity sessions, login-dance latch, and one-live-slot operator UI on /odoo/oteny-bots. Use when debugging a stuck Hand, sign-in dance, or silent Discuss."
 ---
 
 # Oteny Bot host (`oteny_bot`)

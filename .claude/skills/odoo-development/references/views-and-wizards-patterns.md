@@ -372,7 +372,7 @@ Grant access matching the sibling wizards in the same flow (auto-generated model
 crewradar_cuneus_sign.access_crewradar_cuneus_sign_wp_waive_wizard,access_crewradar_cuneus_sign_wp_waive_wizard,crewradar_cuneus_sign.model_crewradar_cuneus_sign_wp_waive_wizard,base.group_user,1,1,1,1
 ```
 
-This is easy to miss because **tests run as superuser, which bypasses ACLs entirely** — a wizard test that passes in CI can still fail for real users. See [testing-guidelines.md](testing-guidelines.md#acls-are-bypassed-by-superuser--add-a-non-superuser-access-test) for the regression-test pattern. Real example: `crewradar_cuneus_sign.wp.waive.wizard` (Waive Work Permit Renewal) shipped without an ACL; the gap only surfaced when an HR user opened the transition. Second example: `crewradar_cuneus_sign.appointment.email.wizard` (Request AB) — same gap, caught by a `with_user(base.group_user)` create test.
+This is easy to miss because **tests run as superuser, which bypasses ACLs entirely** — a wizard test that passes in CI can still fail for real users. See [Testing Patterns and Frontend Tests](testing-patterns-and-frontend.md#acls-are-bypassed-by-superuser--add-a-non-superuser-access-test) for the regression-test pattern. Real example: `crewradar_cuneus_sign.wp.waive.wizard` (Waive Work Permit Renewal) shipped without an ACL; the gap only surfaced when an HR user opened the transition. Second example: `crewradar_cuneus_sign.appointment.email.wizard` (Request AB) — same gap, caught by a `with_user(base.group_user)` create test.
 
 ## Subclassing a wizard into a new model — re-declare inherited Many2many fields
 

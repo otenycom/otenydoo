@@ -9,6 +9,7 @@ riverdeploy/backups/
 .*
 !.gitignore
 !.claude
+!.agents
 !.cursor
 !.basecamp
 !.basecamp/config.json.example

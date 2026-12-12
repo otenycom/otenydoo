@@ -96,7 +96,7 @@ clears the stored set-null links, retires the cascade children on the mixin and
 registers one pre-commit purge; `_gc_tombstones` (autovacuum) is the fallback.
 The rules for readers (filter the flag with `active_test=False`, `any` instead
 of `!= False`, `AND NOT to_be_deleted` in SQL, depend on `.active`) are in
-[Compute Method Patterns — Do Not Unlink Inside a Compute That a Read Can Trigger](../../odoo-development/references/compute-patterns.md#do-not-unlink-inside-a-compute-that-a-read-can-trigger).
+[Compute Side Effects and Wizard Patterns — Do Not Unlink Inside a Compute That a Read Can Trigger](../../odoo-development/references/compute-side-effects-and-wizards.md#do-not-unlink-inside-a-compute-that-a-read-can-trigger).
 
 - **Check results** (`riverflow.check.result`) use it: `_sync_check_results`
   skips flagged rows (a caller in an `active_test=False` env finds them) and

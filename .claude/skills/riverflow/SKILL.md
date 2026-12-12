@@ -1,6 +1,6 @@
 ---
 name: riverflow
-description: Riverflow workflow engine for Odoo 19. Covers workflow concepts, state machines, transitions, action contexts, services, Radar state records, check results, deadlines, bot dispatch, and chatter integration. Use when creating or modifying workflows, writing workflow XML files, or understanding the state machine architecture.
+description: "Riverflow workflow engine for Odoo 19: state machines, transitions, action contexts, services, Radar state records, check results, deadlines, bot dispatch, and chatter integration. Use when building or modifying workflows, transitions, or services."
 ---
 
 # Riverflow Workflow Engine
@@ -145,7 +145,7 @@ Key fields on `riverflow.transition`:
 
 `riverflow.service` models tasks attached to a subject (`res_model`, `res_id`,
 indexed via `_res_model_res_id_idx` and `root_id`). Key rules live in
-[services-deadlines-and-cascades.md](references/services-deadlines-and-cascades.md):
+[services-deadlines-and-cascades.md](references/services-deadlines-and-cascades.md) and [deadlines-bulk-and-auto-add.md](references/deadlines-bulk-and-auto-add.md):
 
 - **Placement & unified Add Service picker (`19.0.2.1`)**: `can_be_root_service`,
   `can_be_child_service`, `standalone_only`, `picker_visibility`,
@@ -211,7 +211,8 @@ and the complete **Key Files** tree live in
 ## References
 
 - [Workflow XML Guide](references/workflow-xml-guide.md) — Complete XML syntax, patterns, and workflow retirement
-- [Services, Deadlines, Cascades, and Auto-Add](references/services-deadlines-and-cascades.md) — Placement, subject cascade, Group Events, child cascades, deadlines, bulk transitions, auto-add
+- [Services, Templates, and Child Cascades](references/services-deadlines-and-cascades.md) — Placement, subject cascade, Group Events, template cloning, deferred children, parent/child cascades
+- [Deadlines, Bulk Operations, and Auto-Add](references/deadlines-bulk-and-auto-add.md) — Service deadlines, deadline on entry, weekend rule, bulk deadlines and transitions, Radar shortcuts, auto-add rules, single-open reopen
 - [Check Results and Tombstones](references/check-results-and-tombstones.md) — Actionable check results, screen text rules, tombstone mixin
 - [Technical Reference: Wizards, Chatter, and UI](references/chatter-wizards-and-ui.md) — Models, wizards, Save Check, chatter review, upload-race patch, attachments, bounce tasks, Key Files
 - [Bot Execute and One Live Slot](references/bot-execute.md) — Bot execute API, one-live-slot gating, inline drain, login-park resume
@@ -225,5 +226,5 @@ and the complete **Key Files** tree live in
 - [Bulk Email Sending](references/bulk-email-sender.md) — Per-service batch email sending
 - [PDF Preview Dialog](references/pdf-preview-dialog.md) — Shared PDF viewer dialog
 - [Service Tree Order](references/service-tree-order.md) — `display_order` numbering
-- [Roadmap](references/roadmap.md) — Pending work, active plans, and completed milestones
+- [Roadmap](references/roadmap.md) — Pending work and active plans
 - [Odoo Development](../odoo-development/SKILL.md) — Generic Odoo 19 coding, compute, view, and testing patterns

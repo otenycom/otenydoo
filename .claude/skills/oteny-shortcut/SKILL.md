@@ -1,6 +1,6 @@
 ---
 name: oteny-shortcut
-description: Generic view enhancements module. Provides (1) a shortcut banner of saved Favorite buttons above every multi-record view (list, kanban, calendar, pivot, graph, gantt and custom views; no js_class needed), the same buttons above lists inside a form (x2many fields in list mode) where they narrow the rows to the filter's domain, and a Show When expression on the filter (subject, view, field) that says where a button shows — all extending ir.filters with shortcut fields; and (2) a per-form Form Wide Toggle that flips form views between the default 1400px-capped layout and a full-width layout with chatter below the sheet, with per-model localStorage persistence and a system-parameter on/off switch. Use when configuring filter shortcuts, adding filter buttons above an in-form list, storing view layouts into shortcuts, defaulting specific forms to wide layout, or extending these systems.
+description: "Generic Odoo 19 view enhancements: Favorite shortcut banners above multi-record and in-form x2many lists with Show When rules, plus per-form Form Wide Toggle. Use when configuring filter shortcuts, in-form list filters, or wide form layouts."
 sync_to_knowledge: false
 ---
 # View Enhancements (oteny_shortcut)

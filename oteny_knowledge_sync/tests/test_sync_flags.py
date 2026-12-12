@@ -60,6 +60,25 @@ class TestSyncFlags(TransactionCase):
         self.assertTrue(Sync._effective_sync_to_knowledge(
             {"sync_to_knowledge": True, "sync_to_knowledge_explicit": True}, plan_path))
 
+    def test_is_default_excluded_path_covers_review_meetings(self):
+        Sync = self.env["oteny.knowledge.sync"]
+        self.assertTrue(Sync._is_default_excluded_path(
+            "skills/example-skill/references/review-meetings/Call-2026-10-28.md"))
+        self.assertTrue(Sync._is_default_excluded_path(
+            "skills/example-skill/references/review-meetings/sub/notes.md"))
+        self.assertFalse(Sync._is_default_excluded_path(
+            "skills/example-skill/references/review-meeting-log.md"))
+
+    def test_effective_sync_excludes_review_meetings_even_with_broken_yaml(self):
+        Sync = self.env["oteny.knowledge.sync"]
+        meeting_path = "skills/example-skill/references/review-meetings/Call-2026-10-28.md"
+        # Broken YAML frontmatter falls back to sync_to_knowledge=True, explicit=False:
+        # directory-level exclusion must still keep the file out of Articles.
+        self.assertFalse(Sync._effective_sync_to_knowledge(
+            {"sync_to_knowledge": True, "sync_to_knowledge_explicit": False}, meeting_path))
+        self.assertTrue(Sync._effective_sync_to_knowledge(
+            {"sync_to_knowledge": True, "sync_to_knowledge_explicit": True}, meeting_path))
+
 
 @tagged("post_install", "-at_install", "oteny_knowledge_sync")
 class TestSyncExcludeCascade(TransactionCase):

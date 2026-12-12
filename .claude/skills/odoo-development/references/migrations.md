@@ -8,7 +8,7 @@ If a record was created from XML with `noupdate="1"`, its `ir.model.data` row st
 
 ## Version Format
 
-Every module here uses **4-segment versions**: `19.0.<major>.<minor>` (e.g. `19.0.9.63`). The live `oteny_knowledge_sync` version is `19.0.2.0`. Five segments (`19.0.1.0.1`) are history only. Odoo 19.0 rejects a version that does not start with `19.0.` (`19.1.0.0` was uninstallable / `installable=False`). `19.0.1.0` is not greater than `19.0.1.0.1`. Migration folder names must match this format. Radar's `increment_version.py` bumps the last segment of any dotted version. A missing generic file is an error, not a skip.
+Every module here uses **4-segment versions**: `19.0.<major>.<minor>` (e.g. `19.0.9.63`). For example, `oteny_knowledge_sync` uses `19.0.2.208`. Five segments (`19.0.1.0.1`) are history only. Odoo 19.0 rejects a version that does not start with `19.0.` (`19.1.0.0` was uninstallable / `installable=False`). `19.0.1.0` is not greater than `19.0.1.0.1`. Migration folder names must match this format. Radar's `increment_version.py` bumps the last segment of any dotted version. A missing generic file is an error, not a skip.
 
 When creating a new migration **on `dev`**, set the folder name to the module's current manifest version (or one higher). The `merge-branches` tool (`python -m riverdeploy merge-branches`) automatically detects and renumbers migration folders on feature branches that have become stale relative to `max(dev, main)`. A consuming business documents its own deploy-tool docs, Feature Branch Merges, in its own skill bundle.
 
@@ -121,7 +121,7 @@ To reproduce view-related errors, use this command pattern:
 
 ```bash
 ~/odoo/venv/bin/python3 ~/odoo/odoo19/odoo-bin \
-    --addons-path=~/odoo/odoo19/addons,~/odoo/enterprise19,~/oteny/radar \
+    --addons-path=~/odoo/odoo19/addons,~/oteny/otenydoo,<business-repo> \
     --without-demo=True \
     -u riverflow,rivercreds,crewradar,oteny_audit \
     -d crmain \
@@ -500,7 +500,7 @@ def migrate(cr, version):
     employees._compute_check_results_impl()
 ```
 
-See [Coding Patterns - registry.loaded Guard](coding-patterns.md#registryloaded-guard-and-migration-pattern) for more details.
+See [Compute Method Patterns - registry.loaded Guard](compute-patterns.md#registryloaded-guard-and-migration-pattern) for more details.
 
 **When `_impl` itself reads a guarded field, use `end-migrate.py`.** The `_impl`
 call bypasses only its own guard. If it reads another computed field whose
@@ -545,24 +545,7 @@ Two things to verify first:
 
 ### A Forced Recompute Does Not Move the Fields That Depend on It
 
-`env.add_to_compute(field, records)` (or calling the compute) recomputes that
-field only. The ORM marks the fields that **depend on it** when a dependency is
-*modified* (`modified()` builds the trigger tree at write time), not when a
-value comes out of a recompute. So a post-migrate that forces a recompute must
-mark the dependents itself, for the records whose value changed:
-
-```python
-ships = Site.with_context(active_test=False).search([])
-before = {ship.id: ship.ignore_for_planning for ship in ships}
-env.add_to_compute(Site._fields["ignore_for_planning"], ships)
-changed = ships.filtered(lambda s: s.ignore_for_planning != before[s.id])
-changed.modified(["ignore_for_planning"])   # the plan rows that read it follow
-```
-
-A record that the migration wrote (for example a state change) needs nothing:
-the write already marked the whole tree. Real case: radar crewradar_cuneus_sign
-19.0.6.225 (ship planning visibility, 9-Oct-2026), where the plan rows of Amigo
-would otherwise not have come back.
+See [Recomputing a stored field: `add_to_compute()` does not pass the change on](#recomputing-a-stored-field-add_to_compute-does-not-pass-the-change-on) above — always call `changed.modified(["<field>"])` after `env.add_to_compute()` when dependent stored fields must also recompute.
 
 ### Creating Records
 
@@ -711,7 +694,7 @@ created) finds nothing to do. Each helper returns a
 `{"deleted": [...], "skipped": [...], "failed": [...]}` dict which the migration logs, so a
 post-deploy log grep tells you exactly what happened per code.
 
-**5. Delete User-Override children explicitly.** For `knowledge.article` parsing rules,
+**5. Delete User-Override children explicitly.** For `oteny.article` parsing rules,
 `delete_knowledge_articles()` unlinks the descendants (`child_of`, excluding self) *before* the
 article itself. The "… — User Overrides" children that Teach-Wilma creates at runtime are
 DB-only (no xmlid); left to the SQL cascade they would skip ORM `ondelete` hooks such as

@@ -295,4 +295,4 @@ platform's own planning docs.
 ## Related
 
 - [Testing Guidelines](testing-guidelines.md) — sequential test commands and patterns
-- `.cursorrules` — test command templates
+- Business repository `AGENTS.md` / `running-tests.md` — test command templates

@@ -156,9 +156,6 @@ riverflow                 no oteny_bot depend. Gate + occupant helpers.
 crewradar_cuneus_sign     depends on both. Fills the Slot on the Barney xmlid.
 ```
 
-Current manifests: `oteny_bot` **19.0.1.62**, `riverflow` **19.0.1.1242**,
-`crewradar_cuneus_sign` **19.0.6.108**.
-
 Riverflow helpers: `_bot_one_live_slot_occupant_of_workflow`,
 `_bot_one_live_slot_queued_of_workflow`, `_bot_login_hold_occupies_slot`,
 `_bot_drain_peers`, `_bot_resume_login_park`. Occupy and drain rules live
@@ -176,9 +173,9 @@ It inherits this UI when a later bridge maps that bot to its workflow.
 
 `oteny_bot` and `riverflow` are standalone modules. Any Odoo project that
 installs either one is usable by a bot: the tooling the bot needs is a
-Talent that lives **inside the module itself**, at
-`oteny_bot/talents/oteny-odoo-access-talent/` and
-`riverflow/talents/riverflow-execute-talent/`. Delivery is a Talent git
+Talent that lives at the repository root under `talents/`, at
+`talents/oteny-odoo-access-talent/`, `talents/riverflow-execute-talent/`,
+and `talents/oteny-audit-talent/`. Delivery is a Talent git
 path — the platform pulls the folder from the module's own git ref onto
 the box. The bot never clones and never needs `terminal` or
 `execute_code`. `odoo_client` stays the RPC tool; it does not download
@@ -317,8 +314,6 @@ The riverflow door is
 | `test_bot_one_live_slot` | `riverflow/tests/test_bot_one_live_slot.py` — occupant-of-workflow, SLA-less park is not occupant |
 | `test_oteny_bot_live_slot_ui` | `crewradar_cuneus_sign/tests/test_oteny_bot_live_slot_ui.py` — idle / live / Relogin / Register Login / leftover park / dance / unknown / non-Barney |
 
-Do not start Happypath. Do not use service `19319`.
-
 ## Idle-state visibility
 
 Open holding service and Open waiting services stay hidden while idle and
@@ -342,3 +337,4 @@ not here.
   [Form session](#form-session) above.
 - Host Talent delivery: see [Host Talent Delivery](#host-talent-delivery) above.
 - Riverflow's execute door: [`talents/riverflow-execute-talent/`](../../../talents/riverflow-execute-talent/SKILL.md)
+- Audit trail lookup Talent: [`talents/oteny-audit-talent/`](../../../talents/oteny-audit-talent/SKILL.md)

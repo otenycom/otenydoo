@@ -28,9 +28,10 @@ could not see it, because the server reads `~/oteny/otenydoo`.
 
 ## The layering
 
-`oteny_shortcut`, `oteny_audit`, `oteny_backup_trigger`, `oteny_bot` and
-`oteny_knowledge_sync` sit at the top with no dependency among them.
-`riverflow` sits below `oteny_shortcut` and `oteny_bot`: it calls the bridge to
+`oteny_shortcut`, `oteny_audit`, `oteny_backup_trigger`, `oteny_bot`,
+`oteny_article`, `oteny_home`, and `oteny_color_scheme` sit at the top with no
+dependency among them. `oteny_knowledge_sync` depends on `oteny_article`.
+`riverflow` depends on `oteny_shortcut` and `oteny_bot`: it calls the bridge to
 dispatch work to a bot, and it implements the bridge's work contract for its
 own records. `odoo_parallel_tests` is tooling beside them.
 
@@ -58,11 +59,17 @@ them in the session info). A business module that depends on it sets both in
 its own data. A hidden app stays reachable by its address. A value with an entry
 that is not the full xmlid of a top-level menu cannot be saved
 (`models/ir_config_parameter.py`): such an entry would do nothing, and the app
-would stay without a word. From the first Sunday of Advent to Epiphany the home
-screen can show a Christmas scene (system parameter
-`oteny_home.christmas_scene`, off by default; a switch per user,
-`res.users.settings.show_christmas_scene`); design, build and tests:
-[plans/christmas-scene.md](plans/christmas-scene.md).
+would stay without a word. From the first Sunday of Advent (1 December) through Epiphany (6 January),
+the home screen supports an optional seasonal Christmas scene controlled by
+`oteny_home.christmas_scene` (off by default) and per-user setting
+`res.users.settings.show_christmas_scene`:
+
+- **Progressive artwork:** Five layered SVG scenes plus a 2D `<canvas>`
+  snowfall layer progress by calendar date (lit windows, decorated tree, snow,
+  Christmas Eve star, Epiphany three kings) using system serif typography.
+- **Responsive framing and accessibility:** A `ResizeObserver` (`fitLayers`)
+  scales the layers cleanly across wide screens, and `prefers-reduced-motion`
+  disables snow animation.
 
 `oteny_color_scheme` — light and dark mode for Odoo Community: a Theme
 preference per user (System, Light, Dark) and our own dark colours in
@@ -110,10 +117,10 @@ businesses can pin `main` while CrewRadar is still on `test1`.
 
 ## Where things are
 
-- `talents/<bundle>/`: the Talent a bot reads to work a module; one git ref
-  with the module.
+- `talents/<bundle>/`: the Talent a bot reads to work a module (`oteny-odoo-access-talent`,
+  `riverflow-execute-talent`, `oteny-audit-talent`); one git ref with the module.
 - `.claude/skills/<module>/`: the skill our developers and agents read; the
-  same tree the Knowledge app shows.
+  same tree the Articles app (`oteny_article`) shows.
 - `.git_hooks/`: the customer-template gate.
 - `.github/workflows/`: module tests on the public runner (community-only
   modules) and the Talent lint.

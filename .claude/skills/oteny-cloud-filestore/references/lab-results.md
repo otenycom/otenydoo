@@ -67,8 +67,8 @@ query, one file after another.
 ## The first push to Google Cloud Storage (13-Oct-2026)
 
 The same production copy `cr-cloud` (24,207 user files, 5.66 GB) was pushed
-again, now to Google Cloud Storage `cuneus-crewradar-docs`, prefix
-`dev/cr-cloud/` (EU multi-region), from the developer laptop over the public
+again, now to a Google Cloud Storage EU multi-region test bucket, prefix
+`dev/cr-cloud/`, from the developer laptop over the public
 internet, with the code of plan 1b and the module loaded server-wide. The
 local files came back from the `crmain` filestore first, because Garage held
 the only copy and was off; one generated thumbnail existed only in Garage.
@@ -134,17 +134,20 @@ and uploads nothing.
   `tracemalloc` on the developer laptop: peak 0.15 MB through
   `CloudStore.open().iter_chunks()` (64 KB chunks), 44.07 MB through
   `CloudStore.get()`.
-- **A restore of the test3 backup on the developer laptop (19-Oct-2026).**
-  Backup `cuneus-test3-40107605_2026-10-19_142934_exact_fs.zip`, taken after
-  the full push of plan 1c: zip 591 MB, `dump.sql` 3.1 GB, `filestore/` 518
-  files, 106 MB (510 local-only files 91 MB, 2 user files that share their
-  name with a local-only file, 6 files no row uses 14 MB), 24,883 user files
-  (5.4 GB) only in the bucket. Restore on `crmain` with the radar restore
-  script, full (not `--lite`): audit filter 39 s, restore and module upgrade
-  67 s, total 106 s; `-u oteny_cloud_filestore` 13 s. In clone mode against
-  `dev/odoosh-test3/`, 20 single reads of files of 4 KB to 500 KB: median
-  155 ms from the bucket (87 to 303 ms), median 0.6 ms from the cache copy
-  that the first read left.
+- **Odoo.sh staging rehearsal (`test3`, 19-Oct-2026):**
+  - Full first push of a production copy (~25,400 files) from Odoo.sh to GCS
+    measured ~162 ms per upload (~330 files/min with the `_commit_progress`
+    cron); reads in clone mode measured ~243 ms per file.
+  - A subsequent re-push over an already-populated prefix checked 25,578 files
+    in ~11 minutes (~38 files/s, 189 uploaded, 24,884 already in bucket) because
+    existing hashes cost one `HEAD` and no `PUT`.
+  - Backup taken after the full push: zip 591 MB, `dump.sql` 3.1 GB,
+    `filestore/` 518 files / 106 MB (510 local-only files 91 MB, 2 user files
+    sharing hashes with local-only files, 6 unreferenced files 14 MB), 24,883
+    user files (5.4 GB) bucket-only.
+  - Local restore timing: full restore + upgrade 106 s (`-u oteny_cloud_filestore`
+    13 s). In clone mode, 20 single reads (4 KB–500 KB): median 155 ms from
+    bucket (87–303 ms), median 0.6 ms from local cache.
 - **Prefetch reads a whole batch from the bucket.** Reading `raw` of one
   attachment out of a `search()` of 400 records computes `raw` for the whole
   prefetch set: about 190 bucket-only files came from the bucket in one

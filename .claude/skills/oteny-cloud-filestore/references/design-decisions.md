@@ -1,10 +1,10 @@
 # Cloud filestore — design decisions (the spec)
 
-> **Status: PLAN 1 BUILT, PLAN 2 OPEN (19-Oct-2026).** The module
-> `oteny_cloud_filestore` exists on the otenydoo branch `feat/cloud-filestore`
-> (plans 1, 1b, 1c and 1d). The bucket is Google Cloud Storage (D28). Plan 2
-> and its order: the Roadmap of [SKILL.md](../SKILL.md). The rest of this
-> header is the record of the design phase.
+> **Status: LIVE IN PRODUCTION (since 21-Oct-2026).** The module
+> `oteny_cloud_filestore` is live on `main` using Google Cloud Storage via its
+> S3 HMAC interface (D28, D29). For current operational behavior and open
+> roadmap items, see [SKILL.md](../SKILL.md). The entries below preserve the
+> architecture decisions D1 to D29.
 >
 > **Design phase (9-Oct-2026).** Interview with Thijs finished: D1–D20
 > agreed (8-Oct-2026). On 9-Oct-2026 Ries added a local read cache (D21),
@@ -244,7 +244,7 @@ longer in the bucket, so a file deleted in Odoo disappears from the backup
 too (first draft: add-only, never remove). The DR standby
 (D15) can read its files from the same folder instead of downloading them a
 second time.
-*Built in plan 2 (19-Oct-2026): the copy is the module command `cloud_dump --into`; the folder layout on CUNEUS40 is in [plan 2](../plans/2026-10-19-plan-2-rollout-blockers.md), § 4.*
+*Built: the copy is the module command `cloud_dump --into`; see [SKILL.md](../SKILL.md) and the consuming business's DR guide for the standby folder layout.*
 
 **D17 — Two keys: a write key for production, a read-only key for clones
 (answers Q13; the Hetzner policy and project are replaced by the managed
@@ -394,7 +394,7 @@ every clone use the cache with the same rules (Q18, revises D10).
   together in every backup, so a restore keeps them in step. A cron evicts.
   A file read in the last 5 minutes is never evicted, so a download that is
   in progress keeps its file.
-*Built in plan 2 (19-Oct-2026). A limit of 0 turns the cache off; the first production limit is 10240 MB (SKILL.md, Rollout Condition). Outcome: [plan 2](../plans/2026-10-19-plan-2-rollout-blockers.md), § 10.*
+*Built (19-Oct-2026). A limit of `0` turns the cache off; production went live at 256 MB on 21-Oct-2026 and runs at `128` MB since 22-Oct-2026.*
 
 **D22 — A deleted file disappears from every copy once no Odoo.sh backup can
 need it (answers Q25).** (Thijs, 12-Oct-2026.) The bucket holds personal
@@ -477,7 +477,7 @@ evicts them (as in D2 and D9). Detail for the spec: for the standby,
 `cloud_dump` fills the local filestore in place instead of writing a zip; the
 work is the same as the reverse migration (D2). Read as: "the API key" is the
 S3 read key of D17 (to confirm).
-*Built in plan 2 (19-Oct-2026): the standby fills `bucket-copy/` with `cloud_dump --into --seed` and mounts a hard-linked union of that folder and the rsync mirror; [plan 2](../plans/2026-10-19-plan-2-rollout-blockers.md), § 4 and § 10.*
+*Built (19-Oct-2026): the standby fills `bucket-copy/` with `cloud_dump --into --seed` and mounts a hard-linked union of that folder and the rsync mirror.*
 
 **D27 — CUNEUS40 uses the same read key as a laptop clone (answers Q24).**
 (Thijs, 12-Oct-2026.) No separate key and no right to list the bucket. So the
@@ -494,13 +494,13 @@ folder, or two; the standby must not write its own new files into the
 backup copy.
 *Built in plan 2: one folder for the copy, one for the standby (the union of hard links), so the standby never writes into the copy.*
 
-**D28 — The bucket is Google Cloud Storage, not Hetzner (revises D11, D15,
-D16, D17, D20; the reason is open, Q28).** The bucket is `cuneus-crewradar-docs`
-in Google Cloud Storage, location EU multi-region, used through Google's S3
-interface (endpoint `https://storage.googleapis.com`, region `auto`) with
-HMAC keys. It has been the store of the module since 13-Oct-2026; the setup
-is in [test-store.md](test-store.md). The module still speaks only S3 (D11),
-so no code depends on the provider. What changes in the earlier decisions:
+**D28 — The bucket uses Google Cloud Storage via S3 HMAC (revises D11, D15,
+D16, D17, D20).** Production uses a Google Cloud Storage EU multi-region bucket
+accessed through Google's S3 interface (endpoint `https://storage.googleapis.com`,
+region `auto`) with HMAC keys (see [test-store.md](test-store.md) for the generic
+setup; client bucket names live in the consuming business's infrastructure
+docs). The module still speaks only S3 (D11), so no code depends on the
+provider. What changes in the earlier decisions:
 
 - **D11, D17 (the narrow keys).** A Hetzner bucket policy and a separate
   Hetzner project are not used. The bucket has two managed folders, `main/`
@@ -760,55 +760,8 @@ recommended answer with its reason.
   database. A database comment cannot be set by Odoo on Odoo.sh, and every
   database identifier changes when Odoo.sh moves the database (§ 3).
 
-### Open
+- **Q28 (resolved):** Production switched to Google Cloud Storage (EU
+  multi-region) via S3 HMAC before go-live on 21-Oct-2026. The module remains
+  provider-neutral S3.
 
-- **Q28 (19-Oct-2026).** Why did the store change from Hetzner to Google
-  Cloud Storage, and who decided it? D28 records the facts of the change;
-  the reason and the owner are not written down.
-
-## 5. Test bucket (homelab, not production)
-
-> **Removed on 12-Oct-2026.** The container, its data (a 5.7 GB copy of the
-> production files that a test session had loaded) and the pve mount were
-> deleted the same day. The facts below stay as a record of the setup and of
-> the Garage limit for the narrow read key; the store does not exist now.
-
-A private S3 test store, set up on 12-Oct-2026 for the build and for later
-tests of the module. It is a personal homelab system of the Radar dev team,
-not a Cuneus system; production stays on Hetzner (D11).
-
-- **Server:** Garage v2.4.1 (S3-compatible, single node), in the unprivileged
-  LXC container 140 `garage` on the Proxmox host `pve`. Endpoint
-  `http://10.0.10.140:3900`, region `garage`, path-style addressing.
-- **Reach:** only from the developer's laptop, over the tailnet route that
-  `pve` advertises for `10.0.10.0/24`. Odoo.sh (test1, staging) cannot reach
-  it, so a test on Odoo.sh needs the real Hetzner bucket.
-- **Storage:** the Garage metadata is on the container's own disk, because
-  Garage advises against metadata on NFS. The data blocks are on the ZFS pool
-  of the TrueNAS VM, in the folder `garage` of the NFS export
-  `10.0.10.130:/mnt/store/internal`. `pve` mounts that export at
-  `/mnt/truenas-store-internal` and binds the folder into the container with
-  a raw `lxc.mount.entry`. A normal `mp0` mount point does not work: the
-  export maps root to an unprivileged user (root squash), the folder has
-  mode `750` for the container's `garage` user (`100999:100991` on the
-  host), and the pre-start hook of `pve` cannot open it (exit status 13).
-- **Buckets and keys:** `cloud-filestore-test` with the key
-  `cloud-filestore-write` (read, write, owner), as the production write key
-  of D17, and the key `cloud-filestore-read` (read), as the clone read key.
-  The bucket `personal` has its own key and is not used for tests.
-- **Credentials:** only on the developer's laptop, in
-  `~/.config/garage-pve/config` and `~/.config/garage-pve/credentials` (AWS
-  profile format, one profile per key); never in the repository or in a
-  database that leaves the laptop.
-- **Browse the files:** `~/.config/garage-pve/webui.sh` starts `garage-webui`
-  (nixpkgs) on `http://127.0.0.1:3909`, through an SSH tunnel to the Garage
-  admin API inside the container. The UI has admin rights and no login, so
-  it listens on localhost only (`HOST=127.0.0.1`).
-- **Checked on 12-Oct-2026 with boto3:** the write key puts and deletes; the
-  read key gets and heads an object, and its put and delete return
-  `AccessDenied`; the `personal` key is refused on the test bucket.
-- **Limit for the tests:** a Garage read right also allows a bucket list
-  (`ListObjectsV2` with the read key returned the object). So this store
-  cannot prove the narrow read key of D17 and D27 (get and head only, no
-  list); that check must run against the Hetzner bucket policy. Garage has
-  no Object Lock, which D20 does not use.
+*(For live test store setup, see [test-store.md](test-store.md).)*

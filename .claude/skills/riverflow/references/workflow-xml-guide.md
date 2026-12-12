@@ -291,10 +291,9 @@ The initial transition has an empty `from_state_id`:
 </record>
 ```
 
-Add Service lists every initial transition of a service workflow next to the templates. When
+Add Service lists only initial transitions of non-recurring service workflows that set `show_in_start_wizard = True` and match `allowed_subject_model_ids` (plus templates matching placement rules; see [Add Service & Service Templates](add-service-and-templates.md)). When
 the transition hides the name (`default_name_invisible`), the screen proposes the workflow's
-name, so give a workflow the name of its template (19-Nov-2026; before, the save stopped on
-"Missing required value for the field Service Name"). A service started this way gets no
+name, so give a workflow the name of its template. A service started this way gets no
 credential group: only a template or an auto-add service gives one.
 
 ### Common Transition Actions
@@ -358,7 +357,7 @@ module namespace, for example:
 ```
 
 A self-transition can still leave the state: its wizard can rewrite `vals["state_id"]`
-when the outcome requires it (see [SKILL — Conditional Transition Routing](../SKILL.md#conditional-transition-routing-wizard-rewrites-the-target-state)).
+when the outcome requires it (see [Riverflow — Transitions](../SKILL.md#transitions)).
 
 **Return/undo transition:**
 
@@ -377,8 +376,8 @@ when the outcome requires it (see [SKILL — Conditional Transition Routing](../
 
 A recurring modelling decision: an action with a branching outcome, or a "process this and show me any problems" step, is a **transition** — not a back-office state the service rests in.
 
-- **Branching outcome → conditional-target transition.** If "do X" can end in two different next states (e.g. AT → Done vs FB → loop back), model it as **one** transition with a nominal `to_state_id`; the wizard rewrites the real target at runtime by setting `vals["state_id"]`. Do not create a state per branch. See [SKILL — Conditional Transition Routing](../SKILL.md#conditional-transition-routing-wizard-rewrites-the-target-state).
-- **Warnings/retry → in-wizard gate, not a self-loop state.** A "review results and confirm" step belongs in the transition wizard (render a results table, re-open the wizard on warnings, fire the transition only when clean/confirmed) — not a state with a "warn" self-loop transition. See [SKILL — In-Wizard Results / Warnings Gate](../SKILL.md#in-wizard-results--warnings-gate-no-self-loop-state).
+- **Branching outcome → conditional-target transition.** If "do X" can end in two different next states (e.g. AT → Done vs FB → loop back), model it as **one** transition with a nominal `to_state_id`; the wizard rewrites the real target at runtime by setting `vals["state_id"]`. Do not create a state per branch. See [Riverflow — Transitions](../SKILL.md#transitions).
+- **Warnings/retry → in-wizard gate, not a self-loop state.** A "review results and confirm" step belongs in the transition wizard (render a results table, re-open the wizard on warnings, fire the transition only when clean/confirmed) — not a state with a "warn" self-loop transition. See [In-Wizard Results / Warnings Gate](chatter-wizards-and-ui.md#in-wizard-results--warnings-gate-no-self-loop-state).
 - **A back-office state is for genuine rest** — a service that actually waits there for a separate, later action — not for a momentary processing step that always resolves within the same user action.
 
 Both "Upload Permit" and "Bulk upload" in the DE Work Permit workflows were first written as states and corrected to transitions on exactly this principle.
@@ -418,7 +417,7 @@ When modifying workflows:
 
 ### Retiring an Entire Workflow
 
-When a workflow is removed altogether — canonical example: the never-live "To Be Invoiced" stub retired in [riverflow/migrations/19.0.1.1198/post-migrate.py](../../../riverflow/migrations/19.0.1.1198/post-migrate.py):
+When a workflow is removed altogether (historical example: the retired "To Be Invoiced" stub in `riverflow/migrations/19.0.1.1198/post-migrate.py`):
 
 1. **Delete the XML file** and remove its entry from `__manifest__.py`.
 2. **A post-migrate must delete the surviving rows.** The `noupdate` rows are invisible to Odoo's orphan cleanup and survive the `-u`. Delete the **states first, then the workflow** — ORM `unlink()` also removes the `ir_model_data` rows, so no separate cleanup is needed.

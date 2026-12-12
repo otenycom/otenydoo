@@ -137,9 +137,12 @@ user moved into the workspace is a workspace article and is copied.
 
 **Status key:** `[x]` done · `[~]` in progress · `[ ]` not started
 
-### Future Ideas
+### Completed
 
 - [x] The left column on a phone: a drawer, as in Odoo Knowledge (built
   24-Oct-2026).
+
+### Future Ideas
+
 - [ ] Create a child article from the tree (today: the child list on the page,
   or New and the parent field).

@@ -1,11 +1,9 @@
 # The company of a service
 
-A service belongs to the company of its parent, or else of its subject, and keeps following it
-(riverflow 19.0.1.1374, crewradar 19.0.11.82; plan
-[service-company-from-subject.md](../plans/service-company-from-subject.md)). The company decides
-who sees the service (the multi-company rule shows a service only when its company is selected in
-the company switcher), which billing wizard finds it, and the sender company of its letters and
-mails.
+A service belongs to the company of its parent, or else of its subject, and keeps following it.
+The company decides who sees the service (the multi-company rule shows a service only when its
+company is selected in the company switcher), which billing wizard finds it, and the sender
+company of its letters and mails.
 
 ## The order
 

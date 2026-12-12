@@ -48,9 +48,27 @@ paths, model and field names, flags, numbers. Hard-wrap committed markdown at
   the final reply, update the skill of every module you touched: what was
   built, what was learned, and which roadmap items moved. The index in
   [`.claude/skills/SKILL.MD`](.claude/skills/SKILL.MD) names the skill of each
-  module. A short session is not an exception. A PR merge also ends with this
-  step: set the plans that the PR builds to built, and write what was built
-  into the skills in the present tense.
+  module. A short session is not an exception.
+- **Plan lifecycle rule.** Active unbuilt or partially built plans live in
+  `<owning-skill>/plans/<kebab-name>.md` (excluded from Odoo Articles by
+  default). Never store plans under `references/`. When the final PR for a plan
+  merges, roll up every settled rule, hook, and operational fact into the owning
+  `SKILL.md` or `references/` file in present tense, remove all inbound links
+  and `tracks.md` rows to the plan across both repositories, and delete the
+  retired plan file. Git history is the permanent archive.
+- **500-line `SKILL.md` ceiling.** Keep every `SKILL.md` and `SKILL.MD` file at
+  or under 500 lines. Put deep technical specifications, long guides, and
+  reference tables in focused files under `<skill>/references/`.
+- **YAML frontmatter and Knowledge sync.** Always quote YAML `description:`
+  values that contain a colon (`:`) so `parse_frontmatter` never drops
+  `sync_to_knowledge: false`. Set `sync_to_knowledge: false` on roadmaps and
+  non-manual runbooks; keep `riverflow/SKILL.md` and `oteny-audit/SKILL.md`
+  synced to Odoo Articles until Wilma has read-only disk `.md` lookup.
+- **Public-repo privacy gate.** This repository is public. Never commit client
+  names, GCP project IDs, bucket names, personal email addresses, IP addresses,
+  1Password accounts, or homelab details to any code or `.md` file here. Keep
+  client infrastructure and operational notes in the private business
+  repository.
 
 ## Branches and release order
 
@@ -70,6 +88,5 @@ was committed in this clone but not pushed.
 
 ## Tests
 
-See [`README.md`](README.md) "Tests". The public runner covers the
-community-only modules; `riverflow` and `oteny_knowledge_sync` need Enterprise
-and run on a developer's database.
+See [`README.md`](README.md) "Tests". All modules in this repository run on Odoo
+19 Community without Enterprise addons.

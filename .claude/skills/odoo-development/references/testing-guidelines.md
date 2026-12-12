@@ -12,7 +12,7 @@ For crewradar, riverflow, and rivercreds tests:
 cd <business-repo> && ../../odoo/venv/bin/python3 ../../odoo/odoo19/odoo-bin \
   --stop-after-init \
   -p 8068 \
-  --addons-path=../../odoo/odoo19/addons,/Users/ries/odoo/enterprise19,/Users/ries/oteny/otenydoo,<business-repo> \
+  --addons-path=../../odoo/odoo19/addons,~/oteny/otenydoo,<business-repo> \
   --without-demo=True \
   --http-interface 127.0.0.1 \
   --test-enable \
@@ -36,7 +36,7 @@ Manual equivalent on database `cr-test` (same addons path and credentials as abo
 cd <business-repo> && ../../odoo/venv/bin/python3 ../../odoo/odoo19/odoo-bin \
   --stop-after-init \
   -p 8068 \
-  --addons-path=../../odoo/odoo19/addons,/Users/ries/odoo/enterprise19,/Users/ries/oteny/otenydoo,<business-repo> \
+  --addons-path=../../odoo/odoo19/addons,~/oteny/otenydoo,<business-repo> \
   --without-demo=True \
   --http-interface 127.0.0.1 \
   --test-enable \
@@ -63,7 +63,7 @@ For oteny_audit tests (not in use / disregard):
 cd <business-repo> && ../../odoo/venv/bin/python3 ../../odoo/odoo19/odoo-bin \
   --stop-after-init \
   -p 8068 \
-  --addons-path=~/odoo/odoo19/addons,~/odoo/enterprise19,~/oteny/otenydoo,<business-repo> \
+  --addons-path=~/odoo/odoo19/addons,~/oteny/otenydoo,<business-repo> \
   --without-demo=True \
   --http-interface 127.0.0.1 \
   -i oteny_audit \
@@ -365,7 +365,7 @@ class TestLogEntry(TransactionCase):
 
 ### ACLs Are Bypassed by Superuser — Add a Non-Superuser Access Test
 
-`TransactionCase` tests run as **superuser (`SUPERUSER_ID`/admin)**, which **bypasses all `ir.model.access` and record rules**. So a wizard/model test can pass in CI while real users hit *"You are not allowed to access …"*. This blind spot shipped a missing ACL on `crewradar_cuneus_sign.wp.waive.wizard` (a new transient model needs its own access rule — see [coding-patterns.md](coding-patterns.md#inheriting-transient-wizards-need-their-own-irmodelaccess)).
+`TransactionCase` tests run as **superuser (`SUPERUSER_ID`/admin)**, which **bypasses all `ir.model.access` and record rules**. So a wizard/model test can pass in CI while real users hit *"You are not allowed to access …"*. This blind spot shipped a missing ACL on `crewradar_cuneus_sign.wp.waive.wizard` (a new transient model needs its own access rule — see [Views and Wizards Patterns](views-and-wizards-patterns.md#inheriting-transient-wizards-need-their-own-irmodelaccess)).
 
 When adding a new model — especially a wizard reachable by non-admin users — add a cheap regression test that checks a plain internal user has access, using `has_access(operation)` (Odoo 19; returns a bool — `check_access(op)` raises, `check_access_rights` is the legacy name):
 
@@ -638,7 +638,7 @@ Odoo.sh dev builds fail not only on test assertion errors but also on WARNING/ER
 
 ### Valid PDF Data in Tests
 
-Odoo enterprise's `documents` module calls `_get_is_multipage` on every PDF attachment. Fake PDF bytes (e.g., `b"dGVzdA=="`, `b"%PDF-1.4 test content"`, or base64 of just `"%PDF-1.4\n"`) fail PyPDF2 parsing, producing WARNING entries in `ir_logging`.
+Odoo PDF parsers and attachment handlers inspect PDF headers on PDF attachments. Fake PDF bytes (e.g., `b"dGVzdA=="`, `b"%PDF-1.4 test content"`, or base64 of just `"%PDF-1.4\n"`) fail PyPDF2 parsing, producing WARNING entries in `ir_logging`.
 
 **Always use valid PDF data**. Odoo provides `base/tests/minimal.pdf`:
 
@@ -929,7 +929,7 @@ describe("parseStoredRange", () => {
 **Running from the command line**: `crewradar/tests/test_hoot.py` (`TestHootSuites`, tagged `hoot` only) opens `/web/tests` in headless Chrome through Odoo's own `browser_js`, filtered to the `@riverflow` and `@crewradar` suites by their hoot id hash (the same hash Odoo's `HOOTCommon` uses), and passes on `[HOOT] Test suite succeeded`:
 
 ```zsh
-cd <business-repo> && ~/odoo/venv/bin/python3 ~/odoo/odoo19/odoo-bin --stop-after-init -p 8068 --addons-path=~/odoo/odoo19/addons,~/odoo/enterprise19,<business-repo> --without-demo=True --http-interface 127.0.0.1 --test-enable --test-tags=hoot -u crewradar -d cr-test --max-cron-threads 0 --limit-time-real 0 --log-level=test 2>&1 | tee /tmp/hoot.log
+cd <business-repo> && ~/odoo/venv/bin/python3 ~/odoo/odoo19/odoo-bin --stop-after-init -p 8068 --addons-path=~/odoo/odoo19/addons,~/oteny/otenydoo,<business-repo> --without-demo=True --http-interface 127.0.0.1 --test-enable --test-tags=hoot -u crewradar -d cr-test --max-cron-threads 0 --limit-time-real 0 --log-level=test 2>&1 | tee /tmp/hoot.log
 ```
 
 `-u crewradar` is what makes Odoo run the crewradar test module; the JS bundle is rebuilt from the files on disk at page load, so no further update is needed after a JS edit. Per-test results are in the log as `[HOOT] Test "…" failed:` with the expected/received values. Do not edit JS or Python files while a run is going: the assets are read when the page loads and the Python packages at startup.
@@ -938,7 +938,7 @@ cd <business-repo> && ~/odoo/venv/bin/python3 ~/odoo/odoo19/odoo-bin --stop-afte
 
 **Form and chatter test gotchas** (learned 29-Sep-2026):
 
-- A test that opens a **form** must answer `onRpc("ir.config_parameter", "get_param", () => "False")`. oteny_shortcut's Form Wide Toggle asks it on every form open, and the mock server has no such model (`Cannot find a definition for model "ir.config_parameter"`).
+- Since `oteny_shortcut` `19.0.1.246`, Form Wide Toggle reads its flag from session info (`session.oteny_form_wide_toggle`), so form HOOT tests no longer need `onRpc("ir.config_parameter", "get_param", ...)` (see [oteny-shortcut](../../oteny-shortcut/SKILL.md)).
 - To test the **chatter**, copy the setup of mail's own tests: `startServer()`, `pyEnv["res.fake"].create({})`, `registerArchs({"res.fake,false,form": "<form><sheet/><chatter/></form>"})`, `start()`, `openFormView("res.fake", id)`, then `click("button", { text: "Send message" })` (all from `@mail/../tests/mail_test_helpers`). The mock `res.partner` has no `email_normalized`, so search with a name, not an email.
 - `contains(selector, { count: 0 })` passes at once if the dropdown has not rendered yet. First wait for an element from the same render (for example a matching record), then check that the other element is absent.
 - One file runs without `-u`: `--test-tags "/web:WebSuite.test_unit_desktop[@crewradar/<file name without .test.js>]"`. Never add `-u <module>` to that command: it limits test collection to that module, and the run ends with `0 tests`.

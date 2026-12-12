@@ -4,9 +4,8 @@ description: User guide — how replies from outside senders reach a team, how a
 
 # Reviewing messages: the Radar inbox and Mark as Reviewed
 
-*User guide for every team that works on the Radar. Technical reference: the
-Chatter Mixin section of the riverflow skill and
-[the plan of the chatter button](../plans/mark-as-reviewed-in-chatter.md).*
+*User guide for every team that works on the Radar. Technical reference:
+[Chatter, Wizards, and UI](chatter-wizards-and-ui.md).*
 
 ## What counts as a message to review
 
@@ -30,7 +29,7 @@ and credentials). A service always belongs to such a record, its **subject**.
 **Write to people outside the company from the service that the message is
 about** (in Crewradar, for example, the work permit or the A1 service), never
 from the subject the service belongs to (for example the employee or the ship).
-Use the email steps and Send message of that service.
+Use the email transitions and **Send Email** of that service.
 
 The service is where the work lives, so the reply comes back to the right place:
 
@@ -54,7 +53,7 @@ there too: read it, move the work to the right service, and mark it as reviewed.
 ## Where you find the messages
 
 - **The chatter of the service** (or of the record that received the reply). The top bar shows "N to review" and the button
-  **Mark as Reviewed**, next to Send message and Log note. It shows only while
+  **Mark as Reviewed**, next to **Send Email** and **Log note**. It shows only while
   there is something to review, and it updates when a new reply arrives while you
   look at the record (when you follow the record).
 - **The Radar.** The column **Review** shows the count of each row. The filter

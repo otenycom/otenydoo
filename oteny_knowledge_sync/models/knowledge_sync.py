@@ -549,16 +549,24 @@ class KnowledgeSync(models.AbstractModel):
         return (len(parts) == 3 and parts[0].lower() == ".claude"
                 and parts[1].lower() == "skills" and parts[2].lower() == "skill.md")
 
+    _DEFAULT_EXCLUDED_DIRS = frozenset({"plans", "review-meetings"})
+
     @staticmethod
     def _is_plan_path(relative_path):
         """True when the file sits under a ``plans/`` directory."""
         parts = [p.lower() for p in relative_path.replace("\\", "/").split("/")]
         return "plans" in parts[:-1]
 
+    @classmethod
+    def _is_default_excluded_path(cls, relative_path):
+        """True when the file sits under a directory excluded by default (``plans/``, ``review-meetings/``)."""
+        parts = [p.lower() for p in relative_path.replace("\\", "/").split("/")]
+        return bool(cls._DEFAULT_EXCLUDED_DIRS.intersection(parts[:-1]))
+
     def _effective_sync_to_knowledge(self, parsed, relative_path):
         if self._is_repo_skills_root_index(relative_path):
             return True
-        if self._is_plan_path(relative_path):
+        if self._is_default_excluded_path(relative_path):
             return bool(parsed.get("sync_to_knowledge_explicit"))
         return parsed["sync_to_knowledge"]
 

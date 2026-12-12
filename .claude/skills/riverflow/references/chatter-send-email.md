@@ -1,10 +1,8 @@
 # Send Email in the chatter
 
-*User guide and technical reference. Built 8 and 9-Nov-2026, merged on 9-Nov-2026 (otenydoo
-`main` `f71c1f1`, radar `dev` `8388b91e3`); Reply All label, signature on every reply and
-forward, and one-off Forward with full history added 7-Dec-2026; forward side-conversation
-isolation across replies added 8-Dec-2026. Design and decisions: plan
-[chatter-send-message.md](../plans/chatter-send-message.md).*
+*User guide and technical reference for staff e-mail sending, Reply All, and one-off Forward in the chatter.*
+
+**Core principle:** One conversation is one record with its own subject. Every staff e-mail on a workflow record or contact goes through an e-mail transition, a new Send Email service, or Reply All on the existing thread.
 
 ## For users
 
@@ -118,6 +116,12 @@ out and what came back.
     `mail.message.is_riverflow_forward=True` (whitelisted in
     `_get_message_create_valid_field_names`), without changing
     `last_external_message_review_time`.
+- **Contacts (`res.partner`)**: Contacts include a **Services** tab, and new
+  services created from a contact attach to `commercial_partner_id` (the
+  top-level company, or the person when there is no company).
+- **Multi-service chatter hook (`_chatter_services`)**: Consumer wizards or
+  records that span multiple child services (such as credential wizards) can
+  override `_chatter_services()` to surface pages of related child services.
 - **Recipient checks:** `riverflow.mail.send.mixin` (`_riverflow_check_email_recipients`).
 - **Edited text on a team or deadline change:** `subject_last_rendered` and
   `body_last_rendered` on `riverflow.service.email.sender.wizard`; `onchange_supply_fields`

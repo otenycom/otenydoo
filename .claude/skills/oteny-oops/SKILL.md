@@ -22,9 +22,6 @@ to the Oops Log in the database.
 - **AI Agents**: Read the record of a fault (`oteny.oops.log`, over JSON-2 as
   an administrator) before you guess a cause from a screenshot.
 
-The build plan and its decisions (D1 to D13) are in
-[plans/2026-10-25-plan-1-oops-log.md](plans/2026-10-25-plan-1-oops-log.md).
-
 ## What Happens
 
 1. The web client opens `ErrorDialog` or one of its subclasses
@@ -44,9 +41,10 @@ The build plan and its decisions (D1 to D13) are in
 **Not written:** a `UserError`, `ValidationError`, `AccessError`,
 `AccessDenied`, `MissingError` or `RedirectWarning` opens `WarningDialog` or
 `RedirectWarningDialog`, which are no `ErrorDialog`; a session expiry and a 504
-open their own dialogs. Those are messages the code means to show. Errors
-without a dialog (a scheduled action, a JSON-2 or XML-RPC call, a portal page)
-stay in the server log only (plan, D4).
+open their own dialogs. Those are messages the code means to show. Errors without a dialog (a scheduled action, a JSON-2 or XML-RPC call, a portal
+page) stay in the server log only. Server-only logging (`--log-db`) lacks user,
+page, client-error, and grouping context; external services such as Sentry keep
+errors outside Odoo.
 
 **A failed call shows nothing.** The patch catches every error of its call to
 `/oteny_oops/log`. A second error dialog would send the error again, and a
@@ -103,7 +101,12 @@ button still copies the text.
 - With Enterprise Documents installed too, the dialog shows both the Share
   button and the Oops Log link.
 
-## Files
+## Files and Model Fields
+
+Key fields on `oteny.oops.log`: `name` (title, max 200 chars), `error_type`,
+`exception_name`, `message`, `traceback`, `model`, `url`, `user_agent`,
+`fingerprint`, `occurrence_count` (Count), `last_date` (Last Seen), `user_id`,
+`company_id`, and `active`.
 
 | File | Role |
 |------|------|
@@ -125,5 +128,19 @@ button still copies the text.
   `--test-tags "/web:WebSuite.test_unit_desktop[@oteny_oops/error_dialog_patch]"`
   without `-u`. Without the patch file, the first two fail (checked
   25-Oct-2026).
-- The command in the plan's "Global constraints" runs both on a Community-only
-  addons path.
+- Community-only test run (`-i` on first run, `-u oteny_base,oteny_oops` after a
+  change; passes with `0 failed, 0 error(s)` and proves zero Enterprise
+  dependencies):
+
+```zsh
+~/odoo/venv/bin/python3 ~/odoo/odoo19/odoo-bin --stop-after-init -p 8071 \
+  --addons-path=~/odoo/odoo19/addons,~/oteny/otenydoo \
+  -d oops-test -i oteny_base,oteny_oops --without-demo=True \
+  --http-interface 127.0.0.1 --max-cron-threads 0 --test-enable \
+  --test-tags=oteny_base,oteny_oops --log-level=test
+```
+
+## Roadmap
+
+- [ ] Capture server/cron/RPC/portal errors that do not open a web-client dialog
+  (out of scope of the initial web-client build).

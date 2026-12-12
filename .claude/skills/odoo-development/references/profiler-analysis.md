@@ -111,7 +111,7 @@ for t, info in sorted(table_stats.items(), key=lambda x: -x[1]['total_time'])[:2
 
 ### Analyzing a sampling-only profile (`traces_async`)
 
-A preload (`-i`/`-u`) profile of a large migration is captured **sampling-only** — the SQL collector crashes the row INSERT on high query volumes (see [/profile](../../../commands/profile.md)), so `sql` is empty (`sql_count = 0`) and the data lives in `traces_async`. It is a JSON array of samples, each `{"stack": [[file, line, func, code], ...], "start": <ts>, "exec_context": ...}`, where `stack[0]` is the outermost frame and `stack[-1]` the innermost. Weight each sample by the interval (or the delta between consecutive `start` values).
+A preload (`-i`/`-u`) profile of a large migration is captured **sampling-only** — the SQL collector crashes the row INSERT on high query volumes (see `radar/.claude/commands/profile.md`), so `sql` is empty (`sql_count = 0`) and the data lives in `traces_async`. It is a JSON array of samples, each `{"stack": [[file, line, func, code], ...], "start": <ts>, "exec_context": ...}`, where `stack[0]` is the outermost frame and `stack[-1]` the innermost. Weight each sample by the interval (or the delta between consecutive `start` values).
 
 Two aggregations locate the bottleneck:
 
@@ -184,7 +184,7 @@ Workspace case (2026-10-04): `crewradar.log.entry._compute_most_fitting_marker_t
 
 ### A many2one used in a dependency path needs an index
 
-When field B on model M depends on `x_id.field`, every write to `field` makes Odoo search `M` for `x_id in (...)` to find the records to recompute. A many2one with `ondelete` also gets a reference check on every delete. Without an index on `x_id`, both are sequential scans. A many2one in `_order` adds a join to every `search()` without an explicit `order`. Find these in a measured workload by logging queries slower than 3 ms with their caller, then test the index inside the shell transaction (`CREATE INDEX` is transactional in PostgreSQL, so a rollback removes it) before declaring it. Choose `index="btree_not_null"` when most rows are empty. Workspace case: `riverflow_service.root_id`, `(res_model, res_id)` and `wp_info_for_id` on 35k services, see [riverflow SKILL — Indexes](../../riverflow/SKILL.md#services).
+When field B on model M depends on `x_id.field`, every write to `field` makes Odoo search `M` for `x_id in (...)` to find the records to recompute. A many2one with `ondelete` also gets a reference check on every delete. Without an index on `x_id`, both are sequential scans. A many2one in `_order` adds a join to every `search()` without an explicit `order`. Find these in a measured workload by logging queries slower than 3 ms with their caller, then test the index inside the shell transaction (`CREATE INDEX` is transactional in PostgreSQL, so a rollback removes it) before declaring it. Choose `index="btree_not_null"` when most rows are empty. Workspace case: `riverflow_service.root_id`, `(res_model, res_id)` and `wp_info_for_id` on 35k services, see [Riverflow — Services, Deadlines, Cascades, and Auto-Add](../../riverflow/SKILL.md#services-deadlines-cascades-and-auto-add).
 
 ### Scanning every stored compute for N+1
 

@@ -1,9 +1,8 @@
 # Recurring services
 
-A recurring service is one service that goes around once per period, with no end state; this file
-is the manual section of the concept: what it is for, where users find it, how its deadline moves,
-and how it is built (riverflow 19.0.1.1381 and 19.0.1.1382; the decisions are in the plan
-[recurring-services.md](../plans/recurring-services.md)).
+A recurring service is one service that goes around once per period, with no end state. This file
+is the manual and technical reference: what it is for, where users find it, how its deadline moves,
+and how it is built.
 
 ## What a recurring service is
 
@@ -105,8 +104,8 @@ Templates, Configuration.
 **`recurring_only`.** With this context key, `riverflow.start.wizard._default_start_transition_ids()`
 keeps only the start transitions with `workflow_id.is_recurring`, and
 `riverflow.start.service._add_template_start_transitions()` keeps only the templates whose own
-workflow is recurring (not the workflow of their root). Without the key both list what they did
-before.
+workflow is recurring (not the workflow of their root). Without the key, normal Add Service
+excludes recurring workflows and templates (`riverflow 19.0.2.1`).
 
 ### The deadline keys
 

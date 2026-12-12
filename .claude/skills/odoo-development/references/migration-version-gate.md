@@ -5,13 +5,13 @@ A defensive infrastructure that prevents the **single highest-impact silent-fail
 This reference covers:
 
 - The bug class this protects against, with the canonical 2026-04 NAS-import case study.
-- The three-layer architecture (riverdeploy CLI + pre-commit/pre-merge-commit hook + GitHub Actions CI).
+- The three-layer architecture (deploy CLI + pre-commit/pre-merge-commit hook + GitHub Actions CI, implemented in a consuming business repository such as `radar`).
 - The auto-renumber semantics (what gets renamed, what gets bumped, what gets preserved).
 - A developer briefing — what changes when you add a new migration, what to do when the gate flags your merge.
 - A troubleshooting Q&A for the most common failure modes.
 - File-by-file reference (where each piece lives).
 
-**Related references:** [`migrations.md`](migrations.md) (how Odoo migrations work + module-boundary rules), a consuming business's own deploy-tool docs (the riverdeploy CLI this gate builds on), [`xml-data-noupdate.md`](xml-data-noupdate.md) (the noupdate=1 gotcha that motivates many of the gated migrations).
+**Related references:** [`migrations.md`](migrations.md) (how Odoo migrations work + module-boundary rules), the consuming business's deploy-tool documentation, [`xml-data-noupdate.md`](xml-data-noupdate.md) (the noupdate=1 gotcha that motivates many of the gated migrations).
 
 ---
 
@@ -290,7 +290,7 @@ Three causes, in likelihood order:
 1. **Fast-forward merge.** No merge commit was created → `pre-merge-commit` doesn't fire. Safe by construction: a fast-forward feature → dev means feature was already up-to-date with dev (you ran `merge-branches` recently to pull dev into feature). Fast-forwards can't introduce stale migrations.
 2. **`pre-merge-commit` hook type not installed.** Check `.git/hooks/pre-merge-commit` exists. If missing, run `pre-commit install --hook-type pre-merge-commit`.
 3. **You're on a feature branch.** The hook is gated to `dev` and `main` only. Merging dev → feature is the safe direction; the hook is a no-op.
-4. **The source is a pipeline branch.** A merge from `dev`, `test1` or `main` (also `origin/<branch>`, as `git pull` and the deploy tool merge) is a promotion and passes without a check. So does a merge in a worktree on a detached HEAD, such as the deploy tool's `~/oteny/radar-deploy`: there is no target branch to gate.
+4. **The source is a pipeline branch.** A merge from `dev`, `test1` or `main` (also `origin/<branch>`, as `git pull` and the deploy tool merge) is a promotion and passes without a check. So does a merge in a throwaway worktree on a detached HEAD: there is no target branch to gate.
 5. **A hook from before 2026-10-10.** That version looked only for `.git/MERGE_HEAD` and never fired on a plain `git merge`. Pull `dev`.
 
 ### "The hook fired but auto-fix declined — what do I do?"
@@ -349,7 +349,7 @@ Not via this gate. The gate's job is purely structural: ensure migration folders
 
 ### "Why does the hook tee to `.git/migration-gate.log`?"
 
-For post-mortem. Hook output goes to stderr, which is captured by the pre-commit framework and shown in the terminal — but if you closed the terminal or scrolled past, the boxed diagnosis is gone. The log preserves every run with an ISO timestamp header. `cat .git/migration-gate.log | tail -100` shows the recent history. A run in a worktree (the deploy tool merges in `~/oteny/radar-deploy`) writes to the same log: the hook finds it with `git rev-parse --git-common-dir`, because a worktree's `.git` is a file.
+For post-mortem. Hook output goes to stderr, which is captured by the pre-commit framework and shown in the terminal — but if you closed the terminal or scrolled past, the boxed diagnosis is gone. The log preserves every run with an ISO timestamp header. `cat .git/migration-gate.log | tail -100` shows the recent history. A run in a deploy worktree writes to the same log: the hook finds it with `git rev-parse --git-common-dir`, because a worktree's `.git` is a file.
 
 ### "My `git merge` into dev stopped with "Not committing merge""
 
@@ -386,7 +386,7 @@ Removed. `discover_migration_modules` replaced it. Old PRs that mention "added m
 
 ### Layer 2 — Local hook
 
-The hook lives in radar only. otenydoo kept an unregistered copy from 2026-09-17 that imported `riverdeploy`, which otenydoo does not have; it was deleted on 2026-10-10.
+The hook lives in the consuming business repository (for example `radar`), not in `otenydoo`.
 
 - **`.git_hooks/migration_version_gate.py`** — the hook script. Exits 0 on no-op, a promotion or a successful auto-fix; exits 1 to stop a `git merge` that has stale migrations (finish with `git commit`) and on fallback (which aborts the merge for user action).
 
@@ -421,4 +421,4 @@ When modifying anything in this gate:
 - **Changing the analyzer's ceiling logic** → update both the renumber tests (`riverdeploy/module/tests/test_merge_renumber.py`) and the hook tests (`.git_hooks/test_migration_version_gate.py`). The hook delegates to the analyzer; the analyzer change must not break the hook's auto-fix path.
 - **Adding a new failure mode to the hook's fallback path** → update the troubleshooting Q&A in this file with the new failure's symptom + remediation.
 - **Changing the CI workflow's triggers or paths filter** → re-evaluate the "what falls outside CI's scope" section. If a new path can introduce stale migrations, add it to the `paths` filter.
-- **Bumping the python version** → CI workflow specifies `python-version: "3.12"`. Local tests run on whatever Python is in the user's venv (`/Users/ries/odoo/venv/bin/python3` for the canonical setup); coordinate the two if you change one.
+- **Bumping the python version** → CI workflow specifies `python-version: "3.12"`. Local tests run on the developer's Odoo venv (`~/odoo/venv/bin/python3`); coordinate the two if you change one.

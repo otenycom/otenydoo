@@ -17,7 +17,7 @@ sync_to_knowledge: false
 |---------|-------------|
 | **One-way sync** | Markdown files → `oteny.article` records (git files are the source of truth) |
 | **Hierarchy preservation** | Folder structure becomes article parent-child relationships |
-| **Alphabetical sorting** | Articles sort A–Z within each parent |
+| **Configurable sorting** | Articles sort A–Z within each parent by default, or chronologically (`knowledge_children_sort: date_desc` / `date_asc` on a parent) |
 | **Internal link conversion** | `.md` links become `/odoo/action-oteny_article.action_oteny_article/<id>` URLs |
 | **Auto-cleanup** | Deleted or opted-out markdown files remove their synced `oteny.article` records |
 | **Default directory opt-out** | Files under `plans/` or `review-meetings/` stay out of Articles unless frontmatter explicitly sets `sync_to_knowledge: true` |
@@ -41,7 +41,7 @@ sync_to_knowledge: false
    - `x_skill_file_path` (path relative to `.claude/`, e.g. `skills/riverflow/SKILL.md`)
    - `x_skill_root` (label of the configured root; one tree per root)
    - `is_locked = True` (read-only in the Articles UI)
-6. **Hierarchy and Sorting**: A folder's `SKILL.md` becomes the parent article for its sibling `.md` files and subdirectories. Sequence numbers keep children sorted alphabetically.
+6. **Hierarchy and Sorting**: A folder's `SKILL.md` becomes the parent article for its sibling `.md` files and subdirectories. Sequence numbers keep children sorted alphabetically by default. A parent markdown file can set `knowledge_children_sort: date_desc` (newest first) or `date_asc` (oldest first) in YAML frontmatter to sort its children chronologically using frontmatter `date` (`YYYY-MM-DD`, `YYYY-MM`, `YYYY-QN`, `Month YYYY`, or `YYYY`) or a date/period embedded in the filename or title (`markdown_utils.parse_sort_date`), placing undated siblings last alphabetically.
 7. **Link Rewriting**: `.md` hrefs (with optional `#fragment` anchors) convert inline while each article body is written, using a path-to-article-id map across every configured root (the article's own root wins any collision). After all roots publish, `_rewrite_internal_links` resolves forward references and cross-root sibling names (for example `../riverflow/SKILL.md` from a business repository). `OdooHTMLRenderer.heading()` emits GitHub-style slug `id` attributes (`-1`, `-2` on duplicates) so `#anchor` links work.
 
 ### Performance

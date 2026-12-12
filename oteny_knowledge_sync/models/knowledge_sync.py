@@ -141,21 +141,22 @@ class KnowledgeSync(models.AbstractModel):
         total = 0
         per_root = {}
         excluded_paths = set()
+        sort_meta = {"children_sort": {}, "dates": {}}
         self._adopt_renamed_roots(roots)
         for label, path in roots:
-            count, excluded = self._sync_root(label, path / ".claude" / "skills")
+            count, excluded = self._sync_root(label, path / ".claude" / "skills", sort_meta=sort_meta)
             excluded_paths |= excluded
             per_root[label] = count
             total += count
         self._unpublish_roots_not_in([label for label, _p in roots])
-        self._sort_articles_alphabetically()
+        self._sort_articles_alphabetically(sort_meta=sort_meta)
         # Warn only after every configured knowledge root has published, so a
         # sibling name that lives in another root is a Knowledge link, not a miss.
         self._rewrite_internal_links(excluded_paths=excluded_paths)
         _logger.info("Knowledge sync completed: %d articles over %d root(s)", total, len(roots))
         return {"articles_synced": total, "roots": per_root}
 
-    def _sync_root(self, label, skills_dir):
+    def _sync_root(self, label, skills_dir, sort_meta=None):
         """Sync one root's ``skills_dir`` into its own Knowledge tree.
 
         Returns ``(count, excluded_paths)``. The caller rewrites links after
@@ -173,10 +174,12 @@ class KnowledgeSync(models.AbstractModel):
         link_map = self._configured_link_map(label, maps_by_root)
         processed_paths = set()
         excluded_paths = set()
-        root_article = self._ensure_root_article(label, skills_dir, processed_paths, link_map)
+        root_article = self._ensure_root_article(
+            label, skills_dir, processed_paths, link_map, sort_meta=sort_meta
+        )
         self._sync_directory(
             label, skills_dir, skills_dir, root_article, processed_paths, excluded_paths,
-            existing_by_path, link_map
+            existing_by_path, link_map, sort_meta=sort_meta
         )
         self._cleanup_stale_articles(label, processed_paths)
         _logger.info("Knowledge sync root %r: %d articles", label, len(processed_paths))
@@ -490,7 +493,20 @@ class KnowledgeSync(models.AbstractModel):
         if changed:
             record.write(changed)
 
-    def _ensure_root_article(self, label, skills_dir, processed_paths, link_map):
+    @staticmethod
+    def _record_sort_metadata(sort_meta, article, parsed, relative_path, article_name):
+        if sort_meta is None or not article or not parsed:
+            return
+        children_sort = parsed.get("children_sort")
+        if children_sort:
+            sort_meta.setdefault("children_sort", {})[article.id] = children_sort
+        sort_date = markdown_utils.parse_sort_date(
+            parsed.get("sort_date"), relative_path, article_name
+        )
+        if sort_date:
+            sort_meta.setdefault("dates", {})[article.id] = sort_date
+
+    def _ensure_root_article(self, label, skills_dir, processed_paths, link_map, sort_meta=None):
         """Find or create the root article of one root.
 
         The title is the first heading of the root's ``SKILL.MD``, as for every
@@ -523,6 +539,7 @@ class KnowledgeSync(models.AbstractModel):
             self._write_managed(root_article, values)
             if root_article.x_skill_file_path:
                 processed_paths.add(root_article.x_skill_file_path)
+            self._record_sort_metadata(sort_meta, root_article, parsed, file_path, root_name)
             return root_article
         base_values = {
             "name": root_name,
@@ -540,6 +557,7 @@ class KnowledgeSync(models.AbstractModel):
         root_article = Article.create(base_values)
         _logger.info("Created root article: %s", root_name)
         self._add_to_link_map(link_map, root_article.x_skill_file_path, root_article.id)
+        self._record_sort_metadata(sort_meta, root_article, parsed, file_path, root_name)
         return root_article
 
     @staticmethod
@@ -571,7 +589,7 @@ class KnowledgeSync(models.AbstractModel):
         return parsed["sync_to_knowledge"]
 
     def _sync_directory(self, label, base_dir, current_dir, parent_article, processed_paths,
-                        excluded_paths, existing_by_path, link_map):
+                        excluded_paths, existing_by_path, link_map, sort_meta=None):
         """Recursively sync one directory; ``SKILL.md`` becomes the parent of its folder."""
         md_files = list(current_dir.glob("*.md"))
         skill_md = next((f for f in md_files if f.name.upper() == "SKILL.MD"), None)
@@ -582,7 +600,7 @@ class KnowledgeSync(models.AbstractModel):
             else:
                 article = self._sync_file(
                     label, skill_md, base_dir.parent, parent_article, processed_paths,
-                    excluded_paths, existing_by_path, link_map)
+                    excluded_paths, existing_by_path, link_map, sort_meta=sort_meta)
                 if not article and rel_skill in excluded_paths:
                     self._exclude_subtree(current_dir, base_dir.parent, excluded_paths)
                     return
@@ -592,10 +610,10 @@ class KnowledgeSync(models.AbstractModel):
         for md_file in md_files:
             if md_file.name.upper() != "SKILL.MD":
                 self._sync_file(label, md_file, base_dir.parent, subdir_parent, processed_paths,
-                                excluded_paths, existing_by_path, link_map)
+                                excluded_paths, existing_by_path, link_map, sort_meta=sort_meta)
         for subdir in sorted(p for p in current_dir.iterdir() if p.is_dir() and not p.name.startswith(".")):
             self._sync_directory(label, base_dir, subdir, subdir_parent, processed_paths,
-                                 excluded_paths, existing_by_path, link_map)
+                                 excluded_paths, existing_by_path, link_map, sort_meta=sort_meta)
 
     def _exclude_subtree(self, current_dir, base_path, excluded_paths):
         """Mark every markdown file under ``current_dir`` as agent-only."""
@@ -603,7 +621,7 @@ class KnowledgeSync(models.AbstractModel):
             excluded_paths.add(str(md_file.relative_to(base_path)))
 
     def _sync_file(self, label, file_path, base_path, parent_article, processed_paths,
-                   excluded_paths, existing_by_path, link_map):
+                   excluded_paths, existing_by_path, link_map, sort_meta=None):
         """Sync one markdown file to an article of root ``label``. Returns the article or None."""
         Article = self.env["oteny.article"]
         try:
@@ -635,24 +653,56 @@ class KnowledgeSync(models.AbstractModel):
             }
             if existing:
                 self._write_managed(existing, values)
+                self._record_sort_metadata(sort_meta, existing, parsed, relative_path, article_name)
                 return existing
             article = Article.create(values)
             if new_image_attachment_ids:
                 self.env["ir.attachment"].browse(new_image_attachment_ids).write({"res_id": article.id})
             self._add_to_link_map(link_map, relative_path, article.id)
+            self._record_sort_metadata(sort_meta, article, parsed, relative_path, article_name)
             return article
         except Exception as exc:  # noqa: BLE001 — one bad file never stops the sync
             _logger.error("Error syncing file %s: %s", file_path, exc)
             return None
 
-    def _sort_articles_alphabetically(self):
-        """Sort every managed article alphabetically within its parent."""
+    @staticmethod
+    def _sort_sibling_articles(articles, mode, dates_map):
+        """Return ``articles`` ordered by ``mode`` (``alpha``, ``date_desc``, or ``date_asc``)."""
+        if mode in ("date_desc", "date_asc"):
+            sign = -1 if mode == "date_desc" else 1
+
+            def date_key(article):
+                sort_date = dates_map.get(article.id)
+                if sort_date is None:
+                    sort_date = markdown_utils.parse_sort_date(
+                        None, article.x_skill_file_path, article.name
+                    )
+                title = (article.name or "").lower()
+                if sort_date:
+                    return (0, sign * sort_date[0], sign * sort_date[1], sign * sort_date[2], title)
+                return (1, 0, 0, 0, title)
+
+            return sorted(articles, key=date_key)
+        return sorted(articles, key=lambda a: (a.name or "").lower())
+
+    def _sort_articles_alphabetically(self, sort_meta=None):
+        """Sort every managed article within its parent.
+
+        Defaults to alphabetical by title. A parent whose source markdown sets
+        ``knowledge_children_sort: date_desc`` (newest first) or ``date_asc``
+        (oldest first) orders its children chronologically using frontmatter
+        ``date`` or a period/date found in the filename or title, placing
+        undated siblings last alphabetically.
+        """
+        children_sort_map = (sort_meta or {}).get("children_sort") or {}
+        dates_map = (sort_meta or {}).get("dates") or {}
         managed = self.env["oteny.article"].search([("x_skill_is_managed", "=", True)])
         by_parent = {}
         for article in managed:
             by_parent.setdefault(article.parent_id.id if article.parent_id else False, []).append(article)
-        for _parent_id, articles in by_parent.items():
-            for idx, article in enumerate(sorted(articles, key=lambda a: (a.name or "").lower())):
+        for parent_id, articles in by_parent.items():
+            mode = children_sort_map.get(parent_id, "alpha")
+            for idx, article in enumerate(self._sort_sibling_articles(articles, mode, dates_map)):
                 new_seq = (idx + 1) * 10
                 if article.sequence != new_seq:
                     article.sequence = new_seq

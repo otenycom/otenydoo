@@ -7,13 +7,19 @@
 // `html .o_web_client > .o_action_manager > .o_action`, which outranks three.
 // Only `.o_xxl_form_view` (1534px and wider) forces a row on its own.
 .o_web_client > .o_action_manager > .o_form_view.o_oteny_article_form {
-    $-sidebar-width: 18.5rem;
+    $-sidebar-width: 20rem;
 
     flex-direction: row;
     height: 100%;
 
     .o_form_view_container {
         min-width: 0;
+    }
+
+    // Without a pager or view switcher, the empty right navigation slot still
+    // takes half the control panel width (`flex: 1`) and squeezes the title.
+    .o_control_panel_navigation:empty {
+        display: none !important;
     }
 
     .o_content {
@@ -39,10 +45,15 @@
     }
 
     .o_oteny_article_sidebar {
+        --OtenyArticleSidebar-width: #{$-sidebar-width};
+
+        position: relative;
         display: flex;
-        flex: 0 0 $-sidebar-width;
+        flex: 0 0 var(--OtenyArticleSidebar-width);
         flex-direction: column;
-        width: $-sidebar-width;
+        width: var(--OtenyArticleSidebar-width);
+        min-width: 13.75rem;
+        max-width: 50%;
         border-right: $border-width solid $border-color;
         background-color: $o-gray-100;
     }
@@ -53,12 +64,23 @@
     @include media-breakpoint-down(md) {
         position: relative;
 
+        .o_form_sheet {
+            padding: 1.5rem 1.25rem 3.5rem;
+        }
+
         .o_oteny_article_sidebar {
             @include o-position-absolute(0, auto, 0, 0);
             z-index: $zindex-modal-backdrop - 1;
+            flex: 0 0 auto;
+            width: $-sidebar-width;
+            min-width: 0;
             max-width: calc(100% - 3rem);
             transform: translateX(-100%);
             transition: transform 0.2s ease;
+        }
+
+        .o_oteny_article_resize_handle {
+            display: none;
         }
 
         &.o_oteny_article_drawer_open .o_oteny_article_sidebar {
@@ -118,10 +140,12 @@
 
     .o_oteny_article_row {
         display: flex;
-        align-items: center;
+        align-items: flex-start;
         gap: 0.35rem;
         min-height: 1.9rem;
-        padding: 0.2rem 0.5rem 0.2rem calc(0.25rem + var(--OtenyArticleRow-depth) * 0.9rem);
+        margin-bottom: 1px;
+        padding: 0.3rem 0.5rem 0.3rem calc(0.25rem + min(var(--OtenyArticleRow-depth), 5) * 0.85rem);
+        line-height: 1.35;
 
         &.active {
             background-color: $o-component-active-bg;
@@ -133,7 +157,9 @@
     .o_oteny_article_chevron {
         display: inline-flex;
         flex: 0 0 1rem;
+        align-items: center;
         justify-content: center;
+        height: 1.35em;
         color: $o-gray-500;
 
         &:hover {
@@ -144,18 +170,30 @@
     .o_oteny_article_row_icon {
         flex: 0 0 auto;
         width: 1.25rem;
+        line-height: 1.35;
         text-align: center;
+    }
+
+    .o_oteny_article_row_name {
+        flex: 1 1 auto;
+        min-width: 0;
+        overflow-wrap: break-word;
+        word-break: normal;
+        text-wrap: pretty;
     }
 
     .o_oteny_article_result {
         display: flex;
         flex-direction: column;
-        padding: 0.35rem 0.6rem;
+        gap: 0.15rem;
+        margin-bottom: 2px;
+        padding: 0.4rem 0.6rem;
+        line-height: 1.35;
     }
 
     .o_oteny_article_row_title {
         display: flex;
-        align-items: center;
+        align-items: flex-start;
         gap: 0.35rem;
         min-width: 0;
     }
@@ -163,6 +201,11 @@
     .o_oteny_article_result_path,
     .o_oteny_article_empty {
         color: $o-gray-600;
+    }
+
+    .o_oteny_article_result_path {
+        line-height: 1.3;
+        overflow-wrap: break-word;
     }
 
     .o_oteny_article_empty {
@@ -181,6 +224,64 @@
             }
         }
     }
+
+    .o_oteny_article_resize_handle {
+        position: absolute;
+        top: 0;
+        right: -3px;
+        bottom: 0;
+        z-index: 10;
+        width: 7px;
+        cursor: col-resize;
+        touch-action: none;
+
+        &::before {
+            content: "";
+            position: absolute;
+            top: 50%;
+            left: 2px;
+            width: 3px;
+            height: 2rem;
+            border-radius: 999px;
+            background-color: rgba($o-main-text-color, 0.16);
+            transform: translateY(-50%);
+            transition: opacity 0.15s ease;
+        }
+
+        &::after {
+            content: "";
+            position: absolute;
+            top: 0;
+            bottom: 0;
+            left: 3px;
+            width: 2px;
+            background-color: transparent;
+            transition: background-color 0.15s ease;
+        }
+
+        &:hover::before {
+            opacity: 0;
+        }
+
+        &:hover::after {
+            background-color: rgba($o-action, 0.45);
+        }
+    }
+
+    &.o_resizing .o_oteny_article_resize_handle {
+        &::before {
+            opacity: 0;
+        }
+
+        &::after {
+            background-color: $o-action;
+        }
+    }
+}
+
+body.o_oteny_article_resizing {
+    cursor: col-resize !important;
+    user-select: none !important;
 }
 
 .o_oteny_article .o_form_renderer {
@@ -195,24 +296,32 @@
         }
     }
 
-    .o_oteny_article_title h1 {
-        font-size: 2.25rem;
-        font-weight: $font-weight-bold;
-        letter-spacing: -0.02em;
-        line-height: 1.2;
+    .o_oteny_article_title {
+        max-width: none;
 
-        > .o_field_widget {
-            flex: 1 1 auto;
-            width: auto;
-            margin-bottom: 0;
-        }
+        h1 {
+            align-items: flex-start;
+            font-size: clamp(1.5rem, calc(2.2vw + 0.75rem), 2.25rem);
+            font-weight: $font-weight-bold;
+            letter-spacing: -0.02em;
+            line-height: 1.2;
+            text-wrap: pretty;
 
-        > .o_field_widget.o_oteny_article_icon {
-            flex: 0 0 1.5em;
-            width: 1.5em;
+            > .o_field_widget {
+                flex: 1 1 auto;
+                min-width: 0;
+                width: auto;
+                margin-bottom: 0;
+                overflow-wrap: break-word;
+            }
 
-            input {
-                text-align: center;
+            > .o_field_widget.o_oteny_article_icon {
+                flex: 0 0 1.5em;
+                width: 1.5em;
+
+                input {
+                    text-align: center;
+                }
             }
         }
     }
@@ -248,6 +357,9 @@
             margin: 1.6em 0 0.6em;
             font-weight: $font-weight-bold;
             letter-spacing: -0.01em;
+            line-height: 1.3;
+            overflow-wrap: break-word;
+            text-wrap: pretty;
         }
 
         h1 { font-size: 1.6rem; }

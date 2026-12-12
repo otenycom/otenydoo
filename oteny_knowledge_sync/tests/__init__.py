@@ -5,3 +5,4 @@ from . import test_links
 from . import test_images
 from . import test_return
 from . import test_markdown_rendering
+from . import test_sorting

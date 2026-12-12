@@ -14,6 +14,7 @@ import {
 } from "@web/../tests/web_test_helpers";
 import { browser } from "@web/core/browser/browser";
 import { SIZES, utils as uiUtils } from "@web/core/ui/ui_service";
+import { SIDEBAR_WIDTH_STORAGE_KEY } from "@oteny_article/article_form/article_sidebar";
 
 // The article form (oteny_article): the left column shows the tree of
 // contents with the branch of the open article opened, a click loads another
@@ -115,7 +116,7 @@ const bodyArch = `
 test("the tree opens the branch of the open article", async () => {
     await mountView({ type: "form", resModel: "oteny.article", resId: 2, arch });
 
-    expect(queryAllTexts(".o_oteny_article_row .text-truncate")).toEqual(["Manual", "Planning", "Slots", "Skills"]);
+    expect(queryAllTexts(".o_oteny_article_row .o_oteny_article_row_name")).toEqual(["Manual", "Planning", "Slots", "Skills"]);
     expect(".o_oteny_article_row[data-article-id='1'] .o_oteny_article_row_icon").toHaveText("📘");
     expect(".o_oteny_article_row.active").toHaveText("Planning");
     // The tree replaces the record pager.
@@ -296,4 +297,61 @@ test("opening an article URL with a hash scrolls the target heading into view", 
     expect(scroller.scrollTop).toBeGreaterThan(1500);
     const scrollerRect = queryRect(".o_content");
     expect(queryRect("#supported-countries").top).toBeLessThan(scrollerRect.top + 80);
+});
+
+test("long sidebar titles wrap instead of truncating to a single line", async () => {
+    patchWithCleanup(uiUtils, { getSize: () => SIZES.XL });
+    await mountWebClient();
+    await getService("action").doAction({
+        type: "ir.actions.act_window",
+        res_model: "oteny.article",
+        res_id: 6,
+        views: [[false, "form"]],
+    });
+    await animationFrame();
+
+    const titleEl = queryOne(".o_oteny_article_row[data-article-id='6'] .o_oteny_article_row_name");
+    const style = getComputedStyle(titleEl);
+    expect(style.whiteSpace).not.toBe("nowrap");
+    expect(style.textOverflow).not.toBe("ellipsis");
+    expect(titleEl).not.toHaveClass("text-truncate");
+});
+
+test("the sidebar can be resized by dragging, persists width, and resets on double-click", async () => {
+    browser.localStorage.removeItem(SIDEBAR_WIDTH_STORAGE_KEY);
+    patchWithCleanup(uiUtils, { getSize: () => SIZES.XL });
+    await mountWebClient();
+    await getService("action").doAction({
+        type: "ir.actions.act_window",
+        res_model: "oteny.article",
+        res_id: 2,
+        views: [[false, "form"]],
+    });
+    await animationFrame();
+
+    const sidebar = queryOne(".o_oteny_article_sidebar");
+    const handle = queryOne(".o_oteny_article_resize_handle");
+    const initialWidth = queryRect(".o_oteny_article_sidebar").width;
+    const handleRect = queryRect(".o_oteny_article_resize_handle");
+    const startX = handleRect.left + handleRect.width / 2;
+
+    handle.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, clientX: startX }));
+    await animationFrame();
+    expect(sidebar).toHaveClass("o_resizing");
+
+    window.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientX: startX + 120 }));
+    await animationFrame();
+    window.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, clientX: startX + 120 }));
+    await animationFrame();
+
+    const widened = queryRect(".o_oteny_article_sidebar").width;
+    expect(widened).toBeGreaterThan(initialWidth + 80);
+    expect(sidebar).not.toHaveClass("o_resizing");
+    expect(Number(browser.localStorage.getItem(SIDEBAR_WIDTH_STORAGE_KEY))).toBe(Math.round(widened));
+
+    // Double-click resets to the CSS default and clears localStorage.
+    handle.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    await animationFrame();
+    expect(browser.localStorage.getItem(SIDEBAR_WIDTH_STORAGE_KEY)).toBe(null);
+    expect(Math.round(queryRect(".o_oteny_article_sidebar").width)).toBe(Math.round(initialWidth));
 });

@@ -1,6 +1,12 @@
-import { Component, onWillStart, onWillUpdateProps, useState } from "@odoo/owl";
+import { Component, onMounted, onWillStart, onWillUnmount, onWillUpdateProps, useExternalListener, useRef, useState } from "@odoo/owl";
+import { browser } from "@web/core/browser/browser";
 import { useService } from "@web/core/utils/hooks";
 import { useDebounced } from "@web/core/utils/timing";
+
+export const SIDEBAR_WIDTH_STORAGE_KEY = "oteny_article.sidebar_width";
+const MIN_SIDEBAR_WIDTH = 220;
+const MAX_SIDEBAR_WIDTH = 640;
+const MAX_SIDEBAR_RATIO = 0.5;
 
 export function searchTerms(query) {
     return query.trim().toLowerCase().split(/\s+/).filter(Boolean);
@@ -40,15 +46,30 @@ export class ArticleSidebar extends Component {
     setup() {
         this.orm = useService("orm");
         this.action = useService("action");
+        this.sidebarRef = useRef("sidebar");
         this.state = useState({
             roots: [],
             expanded: {},
             search: "",
             bodyMatchIds: [],
+            width: this.readSavedWidth(),
+            resizing: false,
         });
         this.byId = new Map();
+        this._cleanupResize = null;
         this.searchBodies = useDebounced(this.searchBodies, 250);
         onWillStart(() => this.loadTree(this.props));
+        onMounted(() => {
+            if (this.state.width) {
+                this.state.width = this.clampWidth(this.state.width);
+            }
+        });
+        onWillUnmount(() => this.cleanupResize());
+        useExternalListener(window, "resize", () => {
+            if (this.state.width) {
+                this.state.width = this.clampWidth(this.state.width);
+            }
+        });
         onWillUpdateProps((nextProps) => {
             if (nextProps.version !== this.props.version || (nextProps.activeId && !this.byId.has(nextProps.activeId))) {
                 return this.loadTree(nextProps);
@@ -57,6 +78,93 @@ export class ArticleSidebar extends Component {
                 this.expandTo(nextProps.activeId);
             }
         });
+    }
+
+    get sidebarStyle() {
+        return this.state.width ? `--OtenyArticleSidebar-width: ${this.state.width}px` : "";
+    }
+
+    readSavedWidth() {
+        try {
+            const raw = browser.localStorage.getItem(SIDEBAR_WIDTH_STORAGE_KEY);
+            const parsed = Number(raw);
+            return Number.isFinite(parsed) && parsed > 0 ? Math.round(parsed) : null;
+        } catch {
+            return null;
+        }
+    }
+
+    saveWidth(width) {
+        try {
+            browser.localStorage.setItem(SIDEBAR_WIDTH_STORAGE_KEY, String(width));
+        } catch {
+            // Ignore storage errors (private browsing or quota limits).
+        }
+    }
+
+    clampWidth(width) {
+        const containerWidth = this.sidebarRef.el?.parentElement?.clientWidth || window.innerWidth || MAX_SIDEBAR_WIDTH * 2;
+        const maxWidth = Math.max(
+            MIN_SIDEBAR_WIDTH,
+            Math.min(MAX_SIDEBAR_WIDTH, Math.floor(containerWidth * MAX_SIDEBAR_RATIO))
+        );
+        return Math.min(maxWidth, Math.max(MIN_SIDEBAR_WIDTH, Math.round(width)));
+    }
+
+    cleanupResize() {
+        if (this._cleanupResize) {
+            const cleanup = this._cleanupResize;
+            this._cleanupResize = null;
+            cleanup();
+        }
+    }
+
+    onResizeStart(ev) {
+        if (ev.button !== 0) {
+            return;
+        }
+        const sidebarEl = this.sidebarRef.el;
+        if (!sidebarEl) {
+            return;
+        }
+        ev.preventDefault();
+        this.cleanupResize();
+        const startX = ev.clientX;
+        const startWidth = sidebarEl.getBoundingClientRect().width;
+        const isRtl = getComputedStyle(sidebarEl).direction === "rtl";
+        this.state.resizing = true;
+        document.body.classList.add("o_oteny_article_resizing");
+
+        const onPointerMove = (moveEv) => {
+            const delta = (moveEv.clientX - startX) * (isRtl ? -1 : 1);
+            this.state.width = this.clampWidth(startWidth + delta);
+        };
+        const stopResize = () => {
+            this.cleanupResize();
+            if (this.state.width) {
+                this.saveWidth(this.state.width);
+            }
+        };
+        this._cleanupResize = () => {
+            window.removeEventListener("pointermove", onPointerMove);
+            window.removeEventListener("pointerup", stopResize);
+            window.removeEventListener("pointercancel", stopResize);
+            document.body.classList.remove("o_oteny_article_resizing");
+            this.state.resizing = false;
+        };
+        window.addEventListener("pointermove", onPointerMove);
+        window.addEventListener("pointerup", stopResize);
+        window.addEventListener("pointercancel", stopResize);
+    }
+
+    onResizeReset() {
+        this.cleanupResize();
+        this.state.width = null;
+        try {
+            browser.localStorage.removeItem(SIDEBAR_WIDTH_STORAGE_KEY);
+        } catch {
+            // Ignore storage errors (private browsing or quota limits).
+        }
     }
 
     async loadTree({ activeId }) {

@@ -24,17 +24,23 @@ menu opens on it.
 
 The screen has two parts:
 
-- **The left column**: a search box and the tree of contents. The tree opens
-  the branch of the open article; a chevron opens or closes any other branch.
-  A click opens the article in the same screen, at its top. When the open
-  article has unsaved changes, the screen saves them first; when the save
-  fails, the article stays open. The search box splits the query on whitespace
-  into case-insensitive partial keywords and matches in any order: first the
-  articles whose title holds every keyword (immediately), then the articles
-  where every keyword appears in the title or body (on the server), each with
-  its place in the tree. Enter opens the first match; Escape clears the search.
-  "All articles" at the foot of the column opens the list, whose search bar
-  uses the same loose multi-keyword match.
+- **The left column**: a search box and the tree of contents. On desktop it
+  starts at `20rem` (`320px`) wide and can be dragged wider or narrower (between
+  `220px` and `min(640px, 50% of container width)`) via the right-edge resize
+  handle; the chosen width is saved in `localStorage`
+  (`oteny_article.sidebar_width`), and double-clicking the handle resets it to
+  the default. Long article titles wrap cleanly onto multiple lines with the
+  chevron and emoji aligned to the first line, both in the tree and in search
+  results. The tree opens the branch of the open article; a chevron opens or
+  closes any other branch. A click opens the article in the same screen, at its
+  top. When the open article has unsaved changes, the screen saves them first;
+  when the save fails, the article stays open. The search box splits the query
+  on whitespace into case-insensitive partial keywords and matches in any order:
+  first the articles whose title holds every keyword (immediately), then the
+  articles where every keyword appears in the title or body (on the server),
+  each with its place in the tree. Enter opens the first match; Escape clears
+  the search. "All articles" at the foot of the column opens the list, whose
+  search bar uses the same loose multi-keyword match.
 - **The page**: the parent article, the emoji and the title, one line of
   facts (read-only or the date of the last change), the body, and the list of
   child articles when the article has any. The page has no record pager and
@@ -104,17 +110,24 @@ user moved into the workspace is a workspace article and is copied.
   mounts without a hash, because Odoo restores a saved scroll position on a
   breadcrumb back.
 - `static/src/article_form/article_sidebar.js`: `ArticleSidebar`,
-  `buildArticleTree()`, and `searchTerms()`. The tree is one `search_read` of
-  all articles; title matching checks every whitespace-separated keyword on
-  `name` immediately, and the debounced server search checks every keyword on
-  `name` or `body` (limit 50). The list search bar uses `search_keywords`
+  `buildArticleTree()`, `searchTerms()`, and `SIDEBAR_WIDTH_STORAGE_KEY`. The
+  tree is one `search_read` of all articles; title matching checks every
+  whitespace-separated keyword on `name` immediately, and the debounced server
+  search checks every keyword on `name` or `body` (limit 50). The right-edge
+  handle (`.o_oteny_article_resize_handle`) updates `--OtenyArticleSidebar-width`
+  on pointer drag, clamps on mount and window resize, saves to `localStorage`,
+  and resets on double-click. The list search bar uses `search_keywords`
   (`_search_keywords()` on `oteny.article`) with the same multi-keyword rule.
 - `static/src/article_form/article_form.scss`: colours from Odoo and Bootstrap
   variables only, so the dark bundle needs no `.dark.scss`. The row needs four
   classes, `.o_web_client > .o_action_manager > .o_form_view.o_oteny_article_form`,
-  because Odoo's column rule for every action outranks three. Below 768 px the
-  column is absolute and moved out with `translateX(-100%)`, above
-  `.o_oteny_article_backdrop`.
+  because Odoo's column rule for every action outranks three. Sidebar rows and
+  search results wrap long titles (`align-items: flex-start`, `text-wrap: pretty`,
+  capped nesting indent); the empty `.o_control_panel_navigation:empty` is hidden
+  so breadcrumbs use the full bar width, and `.o_oteny_article_title` removes
+  Odoo's `75%` `.oe_title` width cap. Below 768 px the column is absolute and
+  moved out with `translateX(-100%)`, above `.o_oteny_article_backdrop`, and the
+  resize handle is hidden.
 - `hooks.py`: the take-over from Knowledge.
 
 ### Testing
@@ -123,7 +136,8 @@ user moved into the workspace is a workspace article and is copied.
   menu, the Knowledge redirect).
 - Hoot: the suite `@oteny_article`: `article_form.test.js` (desktop: the tree,
   a click with a save, the search, the pager, the column beside the page below
-  the XXL size, an article opened from the tree starts at its top) and
+  the XXL size, an article opened from the tree starts at its top, wrapped
+  sidebar titles, and drag-resize/persist/double-click-reset of the sidebar) and
   `article_form_mobile.test.js` (mobile: the drawer opens and closes, New stays
   visible, an article opened from the tree starts at its top). The mobile file runs only at a phone viewport:
   radar's `TestHootSuitesMobile`, or `--test-tags

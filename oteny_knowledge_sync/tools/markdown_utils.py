@@ -4,6 +4,8 @@
 Utilities for parsing and converting markdown skill files to HTML for Knowledge articles.
 """
 
+import calendar
+import datetime
 import re
 import unicodedata
 import yaml
@@ -12,6 +14,90 @@ from html import escape as html_escape, unescape as html_unescape
 from pathlib import Path
 
 _HTML_TAG_RE = re.compile(r"<[^>]+>")
+
+_MONTH_NUMBERS = {
+    "jan": 1, "january": 1,
+    "feb": 2, "february": 2,
+    "mar": 3, "march": 3,
+    "apr": 4, "april": 4,
+    "may": 5,
+    "jun": 6, "june": 6,
+    "jul": 7, "july": 7,
+    "aug": 8, "august": 8,
+    "sep": 9, "sept": 9, "september": 9,
+    "oct": 10, "october": 10,
+    "nov": 11, "november": 11,
+    "dec": 12, "december": 12,
+}
+_MONTH_PATTERN = "|".join(sorted(_MONTH_NUMBERS, key=len, reverse=True))
+_ISO_DATE_RE = re.compile(r"(?<!\d)(\d{4})-(\d{2})-(\d{2})(?!\d)")
+_QUARTER_RE = re.compile(r"(?<!\d)(\d{4})[\s_-]*[qQ]([1-4])(?!\d)")
+_YEAR_MONTH_RE = re.compile(r"(?<!\d)(\d{4})-(\d{2})(?!\d)")
+_MONTH_YEAR_RE = re.compile(rf"(?<![A-Za-z])({_MONTH_PATTERN})[\s_-]+(\d{{4}})(?!\d)", re.IGNORECASE)
+_YEAR_MONTH_NAME_RE = re.compile(rf"(?<!\d)(\d{{4}})[\s_-]+({_MONTH_PATTERN})(?![A-Za-z])", re.IGNORECASE)
+_YEAR_ONLY_RE = re.compile(r"^\s*(\d{4})\s*$")
+
+
+def _extract_date_from_text(text: str, allow_year_only: bool = False):
+    """Extract a ``(year, month, day)`` sort tuple from a date string, filename, or title."""
+    if not text:
+        return None
+    match = _ISO_DATE_RE.search(text)
+    if match:
+        year, month, day = (int(match.group(1)), int(match.group(2)), int(match.group(3)))
+        if 1 <= month <= 12 and 1 <= day <= calendar.monthrange(year, month)[1]:
+            return (year, month, day)
+    match = _QUARTER_RE.search(text)
+    if match:
+        year, quarter = int(match.group(1)), int(match.group(2))
+        month = quarter * 3
+        return (year, month, calendar.monthrange(year, month)[1])
+    match = _YEAR_MONTH_RE.search(text)
+    if match:
+        year, month = int(match.group(1)), int(match.group(2))
+        if 1 <= month <= 12:
+            return (year, month, calendar.monthrange(year, month)[1])
+    match = _MONTH_YEAR_RE.search(text)
+    if match:
+        month = _MONTH_NUMBERS[match.group(1).lower()]
+        year = int(match.group(2))
+        return (year, month, calendar.monthrange(year, month)[1])
+    match = _YEAR_MONTH_NAME_RE.search(text)
+    if match:
+        year = int(match.group(1))
+        month = _MONTH_NUMBERS[match.group(2).lower()]
+        return (year, month, calendar.monthrange(year, month)[1])
+    if allow_year_only:
+        match = _YEAR_ONLY_RE.match(text)
+        if match:
+            return (int(match.group(1)), 12, 31)
+    return None
+
+
+def parse_sort_date(raw_date=None, file_path=None, title=None):
+    """Return a comparable ``(year, month, day)`` tuple for chronological article sorting.
+
+    Prefers an explicit frontmatter ``date`` (``datetime.date``, ``YYYY-MM-DD``,
+    ``YYYY-MM``, ``YYYY-QN``, ``Month YYYY``, or ``YYYY``), then falls back to a
+    date or period embedded in the filename stem and finally the article title.
+    """
+    if isinstance(raw_date, datetime.datetime):
+        return (raw_date.year, raw_date.month, raw_date.day)
+    if isinstance(raw_date, datetime.date):
+        return (raw_date.year, raw_date.month, raw_date.day)
+    if raw_date is not None:
+        parsed = _extract_date_from_text(str(raw_date), allow_year_only=True)
+        if parsed:
+            return parsed
+    if file_path:
+        parsed = _extract_date_from_text(Path(str(file_path)).stem)
+        if parsed:
+            return parsed
+    if title:
+        parsed = _extract_date_from_text(str(title))
+        if parsed:
+            return parsed
+    return None
 
 
 def _slugify_heading(html_text: str) -> str:
@@ -268,6 +354,9 @@ def parse_skill_file(file_path: Path) -> dict:
     _sk = metadata.get("sync_to_knowledge", True)
     sync_to_knowledge = False if _sk is False else True
 
+    raw_children_sort = metadata.get("knowledge_children_sort")
+    children_sort = raw_children_sort.strip().lower() if isinstance(raw_children_sort, str) else ""
+
     return {
         "name": name,
         "heading": heading,
@@ -277,4 +366,6 @@ def parse_skill_file(file_path: Path) -> dict:
         "file_path": str(file_path),
         "sync_to_knowledge": sync_to_knowledge,
         "sync_to_knowledge_explicit": metadata.get("sync_to_knowledge") is True,
+        "children_sort": children_sort,
+        "sort_date": metadata.get("date"),
     }

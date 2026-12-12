@@ -1,9 +1,7 @@
 ---
 name: odoo-compute-side-effects-and-wizards
 description: "Odoo 19 side-effect computes, tombstone retirement instead of unlink, wizard One2many computes, onchange cascades, and deferring stored computes."
-sync_to_knowledge: false
 ---
-
 # Compute Side Effects and Wizard Patterns
 
 Patterns for side-effecting computes, tombstone retirement instead of `unlink()`, editable wizard One2many computes, `default_get` idempotency, onchange cascades, and deferring expensive stored computes.

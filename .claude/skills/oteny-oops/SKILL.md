@@ -1,7 +1,6 @@
 ---
 name: oteny-oops
 description: "Generic Odoo 19 Community module oteny_oops (Oops Log). Captures web client error dialogs into oteny.oops.log with tracebacks, repeat guard, 1 MB cap, and 30-day cleanup. Use when reading user faults, debugging missing dialog links, or extending Oops Log."
-sync_to_knowledge: false
 ---
 # Oops Log (oteny_oops)
 

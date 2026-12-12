@@ -1,9 +1,7 @@
 ---
 name: oteny-cloud-filestore-test-store
 description: Generic setup guide for configuring an S3-compatible or Google Cloud Storage test bucket for live integration tests of oteny_cloud_filestore.
-sync_to_knowledge: false
 ---
-
 # Live Test Store Setup
 
 The live integration tests in `oteny_cloud_filestore` run against a real

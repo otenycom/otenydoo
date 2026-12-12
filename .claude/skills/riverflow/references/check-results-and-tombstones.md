@@ -1,7 +1,6 @@
 ---
 name: riverflow-check-results-and-tombstones
 description: Check results (including actionable popovers, detail_html, action_resolve), writing screen texts, and tombstone retirement in riverflow.
-sync_to_knowledge: false
 ---
 # Riverflow — Check Results and Tombstones
 

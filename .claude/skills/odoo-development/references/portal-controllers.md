@@ -1,6 +1,3 @@
----
-sync_to_knowledge: false
----
 # Odoo 19 Portal — Developing Portal Controllers
 
 Reference for building Odoo 19 `CustomerPortal` features: `/my` dashboard cards, list and detail routes, searchbars, pagers, `/my/counters` jsonrpc counts, error handling, and an end-to-end addon recipe.

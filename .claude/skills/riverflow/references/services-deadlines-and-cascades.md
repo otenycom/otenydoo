@@ -1,7 +1,6 @@
 ---
 name: riverflow-services-and-cascades
 description: "Service template placement, subject cascade, template cloning, deferred child services, and parent/child cascade rules in riverflow."
-sync_to_knowledge: false
 ---
 # Riverflow — Services, Templates, and Child Cascades
 

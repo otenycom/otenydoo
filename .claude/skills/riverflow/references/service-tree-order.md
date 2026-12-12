@@ -1,7 +1,3 @@
----
-sync_to_knowledge: false
----
-
 # Service tree order (`display_order`)
 
 *The order of a service tree in the Child Services list. Audience: developers.*

@@ -54,7 +54,10 @@ class KnowledgeSync(models.AbstractModel):
     _name = "oteny.knowledge.sync"
     _description = "Knowledge Sync of Agent Skills"
 
-    _MD_LINK_RE = re.compile(r'href="([^"#]*\.md)(#[^"]*)?"')
+    _MD_LINK_RE = re.compile(
+        r'<a\b([^>]*?)\bhref="([^"#]*\.md)(#[^"]*)?"([^>]*)>(.*?)</a>',
+        re.IGNORECASE | re.DOTALL,
+    )
     _IMG_TAG_RE = re.compile(r'<img\b[^>]*?\bsrc="([^"]+)"[^>]*>')
     _SKILLS_TREE_PREFIX = "skills/"
 
@@ -140,11 +143,13 @@ class KnowledgeSync(models.AbstractModel):
             return {"articles_synced": 0, "skipped": "no_roots"}
         total = 0
         per_root = {}
-        excluded_paths = set()
+        excluded_paths = self._collect_excluded_paths(roots)
         sort_meta = {"children_sort": {}, "dates": {}}
         self._adopt_renamed_roots(roots)
         for label, path in roots:
-            count, excluded = self._sync_root(label, path / ".claude" / "skills", sort_meta=sort_meta)
+            count, excluded = self._sync_root(
+                label, path / ".claude" / "skills", sort_meta=sort_meta, pre_excluded=excluded_paths
+            )
             excluded_paths |= excluded
             per_root[label] = count
             total += count
@@ -156,7 +161,7 @@ class KnowledgeSync(models.AbstractModel):
         _logger.info("Knowledge sync completed: %d articles over %d root(s)", total, len(roots))
         return {"articles_synced": total, "roots": per_root}
 
-    def _sync_root(self, label, skills_dir, sort_meta=None):
+    def _sync_root(self, label, skills_dir, sort_meta=None, pre_excluded=None):
         """Sync one root's ``skills_dir`` into its own Knowledge tree.
 
         Returns ``(count, excluded_paths)``. The caller rewrites links after
@@ -172,14 +177,16 @@ class KnowledgeSync(models.AbstractModel):
         all_managed = Article.search([("x_skill_is_managed", "=", True)])
         maps_by_root = self._link_maps_by_knowledge_root(all_managed)
         link_map = self._configured_link_map(label, maps_by_root)
+        excluded_lower = self._build_excluded_lookup(pre_excluded)
         processed_paths = set()
         excluded_paths = set()
         root_article = self._ensure_root_article(
-            label, skills_dir, processed_paths, link_map, sort_meta=sort_meta
+            label, skills_dir, processed_paths, link_map, sort_meta=sort_meta,
+            excluded_lower=excluded_lower,
         )
         self._sync_directory(
             label, skills_dir, skills_dir, root_article, processed_paths, excluded_paths,
-            existing_by_path, link_map, sort_meta=sort_meta
+            existing_by_path, link_map, sort_meta=sort_meta, excluded_lower=excluded_lower,
         )
         self._cleanup_stale_articles(label, processed_paths)
         _logger.info("Knowledge sync root %r: %d articles", label, len(processed_paths))
@@ -307,13 +314,19 @@ class KnowledgeSync(models.AbstractModel):
             return body, 0
         rewritten = 0
 
-        def knowledge_href(article_id, fragment=""):
-            return f'href="{self._article_url(article_id)}{fragment}"'
+        def knowledge_anchor(before_attrs, after_attrs, inner_html, article_id, fragment=""):
+            return (
+                f'<a{before_attrs}href="{self._article_url(article_id)}{fragment}"'
+                f'{after_attrs}>{inner_html}</a>'
+            )
 
         def replace_link(match):
             nonlocal rewritten
-            original_href = match.group(1)
-            fragment = match.group(2) or ""
+            before_attrs = match.group(1)
+            original_href = match.group(2)
+            fragment = match.group(3) or ""
+            after_attrs = match.group(4)
+            inner_html = match.group(5)
             if original_href.startswith(("http://", "https://")):
                 return match.group(0)
             # Decode before lookup. The map stores the path as it is on disk.
@@ -325,27 +338,33 @@ class KnowledgeSync(models.AbstractModel):
                     suffix = self._skills_tree_suffix(resolved)
                     if suffix and suffix in link_map:
                         rewritten += 1
-                        return knowledge_href(link_map[suffix], fragment)
-                    return match.group(0)
+                        return knowledge_anchor(before_attrs, after_attrs, inner_html, link_map[suffix], fragment)
+                    # Outside the synced skills tree (e.g. .claude/commands/ or an
+                    # unsynced cross-repo skill): unwrap so Articles has no dead link.
+                    rewritten += 1
+                    return inner_html
                 resolved_lower = resolved.lower()
                 if resolved_lower in link_map:
                     rewritten += 1
-                    return knowledge_href(link_map[resolved_lower], fragment)
+                    return knowledge_anchor(before_attrs, after_attrs, inner_html, link_map[resolved_lower], fragment)
             if href.lower() in link_map:
                 rewritten += 1
-                return knowledge_href(link_map[href.lower()], fragment)
+                return knowledge_anchor(before_attrs, after_attrs, inner_html, link_map[href.lower()], fragment)
             skills_path = f"skills/{href}".lower()
             if skills_path in link_map:
                 rewritten += 1
-                return knowledge_href(link_map[skills_path], fragment)
+                return knowledge_anchor(before_attrs, after_attrs, inner_html, link_map[skills_path], fragment)
             if excluded_lower:
                 candidates = {href.lower(), skills_path}
                 if resolved_lower:
                     candidates.add(resolved_lower)
                 if candidates & excluded_lower:
-                    _logger.debug("Link %r in article %r points to an agent-only skill; left as-is",
-                                  href, article_name)
-                    return match.group(0)
+                    _logger.debug(
+                        "Link %r in article %r points to an agent-only skill; unwrapped to plain text",
+                        href, article_name,
+                    )
+                    rewritten += 1
+                    return inner_html
             if warn:
                 _logger.warning("Could not resolve link %r in article %r", href, article_name)
             return match.group(0)
@@ -506,7 +525,53 @@ class KnowledgeSync(models.AbstractModel):
         if sort_date:
             sort_meta.setdefault("dates", {})[article.id] = sort_date
 
-    def _ensure_root_article(self, label, skills_dir, processed_paths, link_map, sort_meta=None):
+    @staticmethod
+    def _parse_frontmatter_flags(file_path):
+        """Read only YAML frontmatter sync flags from ``file_path`` without rendering HTML."""
+        try:
+            content = file_path.read_text(encoding="utf-8")
+        except OSError:
+            return {"sync_to_knowledge": True, "sync_to_knowledge_explicit": False}
+        metadata = markdown_utils.parse_frontmatter(content)["metadata"]
+        if not isinstance(metadata, dict):
+            metadata = {}
+        raw = metadata.get("sync_to_knowledge", True)
+        return {
+            "sync_to_knowledge": False if raw is False else True,
+            "sync_to_knowledge_explicit": raw is True,
+        }
+
+    def _collect_excluded_paths(self, roots):
+        """Collect relative ``skills/...`` paths excluded across all configured roots."""
+        excluded = set()
+        for _label, root_path in roots:
+            skills_dir = Path(root_path) / ".claude" / "skills"
+            if skills_dir.is_dir():
+                self._collect_excluded_in_dir(skills_dir, skills_dir, excluded)
+        return excluded
+
+    def _collect_excluded_in_dir(self, base_dir, current_dir, excluded_paths):
+        md_files = list(current_dir.glob("*.md"))
+        skill_md = next((f for f in md_files if f.name.upper() == "SKILL.MD"), None)
+        if skill_md:
+            rel_skill = str(skill_md.relative_to(base_dir.parent))
+            if not self._is_repo_skills_root_index(rel_skill):
+                flags = self._parse_frontmatter_flags(skill_md)
+                if not self._effective_sync_to_knowledge(flags, rel_skill):
+                    self._exclude_subtree(current_dir, base_dir.parent, excluded_paths)
+                    return
+        for md_file in md_files:
+            if md_file.name.upper() == "SKILL.MD":
+                continue
+            rel = str(md_file.relative_to(base_dir.parent))
+            flags = self._parse_frontmatter_flags(md_file)
+            if not self._effective_sync_to_knowledge(flags, rel):
+                excluded_paths.add(rel)
+        for subdir in sorted(p for p in current_dir.iterdir() if p.is_dir() and not p.name.startswith(".")):
+            self._collect_excluded_in_dir(base_dir, subdir, excluded_paths)
+
+    def _ensure_root_article(self, label, skills_dir, processed_paths, link_map, sort_meta=None,
+                             excluded_lower=None):
         """Find or create the root article of one root.
 
         The title is the first heading of the root's ``SKILL.MD``, as for every
@@ -534,7 +599,9 @@ class KnowledgeSync(models.AbstractModel):
             values = {"name": root_name}
             if parsed:
                 body_html, _c = self._rewrite_body_links(
-                    parsed["body_html"], str(Path(file_path).parent), link_map, root_name, warn=False)
+                    parsed["body_html"], str(Path(file_path).parent), link_map, root_name,
+                    warn=False, excluded_lower=excluded_lower,
+                )
                 values.update({"body": body_html, "x_skill_file_path": file_path})
             self._write_managed(root_article, values)
             if root_article.x_skill_file_path:
@@ -550,7 +617,9 @@ class KnowledgeSync(models.AbstractModel):
         }
         if parsed:
             body_html, _c = self._rewrite_body_links(
-                parsed["body_html"], str(Path(file_path).parent), link_map, root_name, warn=False)
+                parsed["body_html"], str(Path(file_path).parent), link_map, root_name,
+                warn=False, excluded_lower=excluded_lower,
+            )
             base_values.update({"body": body_html, "x_skill_file_path": file_path})
         else:
             base_values["body"] = f"<p>{label} documentation and skill files.</p>"
@@ -589,7 +658,7 @@ class KnowledgeSync(models.AbstractModel):
         return parsed["sync_to_knowledge"]
 
     def _sync_directory(self, label, base_dir, current_dir, parent_article, processed_paths,
-                        excluded_paths, existing_by_path, link_map, sort_meta=None):
+                        excluded_paths, existing_by_path, link_map, sort_meta=None, excluded_lower=None):
         """Recursively sync one directory; ``SKILL.md`` becomes the parent of its folder."""
         md_files = list(current_dir.glob("*.md"))
         skill_md = next((f for f in md_files if f.name.upper() == "SKILL.MD"), None)
@@ -600,7 +669,8 @@ class KnowledgeSync(models.AbstractModel):
             else:
                 article = self._sync_file(
                     label, skill_md, base_dir.parent, parent_article, processed_paths,
-                    excluded_paths, existing_by_path, link_map, sort_meta=sort_meta)
+                    excluded_paths, existing_by_path, link_map, sort_meta=sort_meta,
+                    excluded_lower=excluded_lower)
                 if not article and rel_skill in excluded_paths:
                     self._exclude_subtree(current_dir, base_dir.parent, excluded_paths)
                     return
@@ -610,10 +680,12 @@ class KnowledgeSync(models.AbstractModel):
         for md_file in md_files:
             if md_file.name.upper() != "SKILL.MD":
                 self._sync_file(label, md_file, base_dir.parent, subdir_parent, processed_paths,
-                                excluded_paths, existing_by_path, link_map, sort_meta=sort_meta)
+                                excluded_paths, existing_by_path, link_map, sort_meta=sort_meta,
+                                excluded_lower=excluded_lower)
         for subdir in sorted(p for p in current_dir.iterdir() if p.is_dir() and not p.name.startswith(".")):
             self._sync_directory(label, base_dir, subdir, subdir_parent, processed_paths,
-                                 excluded_paths, existing_by_path, link_map, sort_meta=sort_meta)
+                                 excluded_paths, existing_by_path, link_map, sort_meta=sort_meta,
+                                 excluded_lower=excluded_lower)
 
     def _exclude_subtree(self, current_dir, base_path, excluded_paths):
         """Mark every markdown file under ``current_dir`` as agent-only."""
@@ -621,7 +693,7 @@ class KnowledgeSync(models.AbstractModel):
             excluded_paths.add(str(md_file.relative_to(base_path)))
 
     def _sync_file(self, label, file_path, base_path, parent_article, processed_paths,
-                   excluded_paths, existing_by_path, link_map, sort_meta=None):
+                   excluded_paths, existing_by_path, link_map, sort_meta=None, excluded_lower=None):
         """Sync one markdown file to an article of root ``label``. Returns the article or None."""
         Article = self.env["oteny.article"]
         try:
@@ -637,7 +709,8 @@ class KnowledgeSync(models.AbstractModel):
                 from markupsafe import escape
                 body_html = f"<p>{escape(parsed['description'])}</p>{body_html}"
             body_html, _c = self._rewrite_body_links(
-                body_html, str(Path(relative_path).parent), link_map, parsed["name"], warn=False)
+                body_html, str(Path(relative_path).parent), link_map, parsed["name"],
+                warn=False, excluded_lower=excluded_lower)
             body_html, new_image_attachment_ids = self._embed_body_images(
                 body_html, file_path.parent, base_path, existing)
             article_name = parsed.get("heading") or parsed["name"]

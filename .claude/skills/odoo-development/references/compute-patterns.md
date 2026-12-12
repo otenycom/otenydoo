@@ -1,9 +1,7 @@
 ---
 name: odoo-compute-patterns
 description: "Odoo 19 core compute method patterns: @api.depends, stored computes, dependency tracker, registry.loaded guards, and recompute fan-out."
-sync_to_knowledge: false
 ---
-
 # Compute Method Patterns
 
 Core Odoo 19 compute patterns covering `@api.depends`, stored computes, dependency tracking, `registry.loaded` guards, and recompute fan-out control.

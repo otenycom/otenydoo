@@ -1,7 +1,6 @@
 ---
 name: oteny-shortcut
 description: "Generic Odoo 19 view enhancements: Favorite shortcut banners above multi-record and in-form x2many lists with Show When rules, plus per-form Form Wide Toggle. Use when configuring filter shortcuts, in-form list filters, or wide form layouts."
-sync_to_knowledge: false
 ---
 # View Enhancements (oteny_shortcut)
 

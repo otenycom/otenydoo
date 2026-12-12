@@ -1,7 +1,6 @@
 ---
 name: riverflow-deadlines-bulk-and-auto-add
 description: "Service deadlines, deadline-on-entry, weekend rule, bulk deadline and transition runs, Radar view shortcuts, auto-add rules, and single-open reopen in riverflow."
-sync_to_knowledge: false
 ---
 # Riverflow — Deadlines, Bulk Operations, and Auto-Add
 

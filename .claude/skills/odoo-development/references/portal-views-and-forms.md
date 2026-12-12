@@ -1,6 +1,3 @@
----
-sync_to_knowledge: false
----
 # Odoo 19 Portal — Pages, Forms & Chatter vs. Backend Views
 
 Reference comparing Odoo 19 portal QWeb pages against backend form views, covering layout templates, read-only record pages, editable HTML forms with CSRF protection, `t-field`/`t-esc`/`t-out`, and portal chatter.

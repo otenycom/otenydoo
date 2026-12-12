@@ -1,7 +1,3 @@
----
-sync_to_knowledge: false
----
-
 # Testing Guidelines
 
 Unit test execution commands, test-run troubleshooting, external HTTP and secret hygiene, Odoo.sh CI-safe test patterns, and validation checklist for Odoo 19 addons.

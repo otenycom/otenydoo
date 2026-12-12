@@ -1,7 +1,6 @@
 ---
 name: oteny-knowledge-sync
 description: "One-way sync of .claude/skills/ markdown into Odoo Articles (oteny.article). Covers sync rules, exclusions, cross-root link rewriting, image/mermaid rendering, and manual XML-RPC calls. Use when editing sync code or debugging missing/stale articles."
-sync_to_knowledge: false
 ---
 # Knowledge Skill Sync
 
@@ -18,11 +17,23 @@ sync_to_knowledge: false
 | **One-way sync** | Markdown files → `oteny.article` records (git files are the source of truth) |
 | **Hierarchy preservation** | Folder structure becomes article parent-child relationships |
 | **Configurable sorting** | Articles sort A–Z within each parent by default, or chronologically (`knowledge_children_sort: date_desc` / `date_asc` on a parent) |
-| **Internal link conversion** | `.md` links become `/odoo/action-oteny_article.action_oteny_article/<id>` URLs |
+| **Internal link conversion** | `.md` links become `/odoo/action-oteny_article.action_oteny_article/<id>` URLs; links to excluded or out-of-tree `.md` files unwrap to plain text |
 | **Auto-cleanup** | Deleted or opted-out markdown files remove their synced `oteny.article` records |
 | **Default directory opt-out** | Files under `plans/` or `review-meetings/` stay out of Articles unless frontmatter explicitly sets `sync_to_knowledge: true` |
 | **Frontmatter opt-out & cascade** | `sync_to_knowledge: false` keeps a file agent-only; setting it on a folder's `SKILL.md` excludes that entire subtree |
 | **Image embedding** | Local images such as `![alt](img/example.png)` upload as `ir.attachment` records served via `/web/image/<id>` |
+
+## Publishing Rules
+
+1. **Publish skills and their linked technical references by default:** Every `SKILL.md` and `references/*.md` outside excluded folders syncs to Odoo Articles (`oteny.article`) so internal cross-links stay clickable in the Articles UI. Do not mark a technical reference `sync_to_knowledge: false` when synced articles link to it as documentation readers should open.
+2. **Exclude internal-only, planning, and tooling content:**
+   - **Automatic directory exclusions:** Files under `plans/` or `review-meetings/` stay out of Articles unless frontmatter explicitly sets `sync_to_knowledge: true`.
+   - **Explicit `sync_to_knowledge: false`:** Use this on backlog/tracking files (`roadmap.md`, `import-roadmap.md`), image catalogs (`img/README.md`), internal operational notes, and internal dev/infrastructure/bot-tooling skill roots (setting it on a skill's `SKILL.md` excludes the entire subtree).
+   - **YAML safety:** Always quote frontmatter `description:` values containing a colon (`:`) so PyYAML never fails silently and drops `sync_to_knowledge: false`.
+3. **Never leave dead links in Articles:**
+   - Never link from a synced article to `plans/` or `review-meetings/` (use plain backticked repo paths instead).
+   - Links from synced articles to intentionally excluded files (`sync_to_knowledge: false`, such as `references/roadmap.md`) or out-of-tree `.md` files (such as `.claude/commands/`) are unwrapped from `<a href="...md">label</a>` into plain non-clickable text during sync with no warning.
+   - Links to non-existent in-tree `.md` files still log `WARNING: Could not resolve link`.
 
 ## How It Works
 
@@ -149,8 +160,7 @@ Add `knowledge_root: <name>` to `.claude/skills/SKILL.MD` frontmatter so the roo
 
 - A business article may link to a generic skill either as a sibling (`../riverflow/SKILL.md`) or with an explicit path (`../../otenydoo/.claude/skills/riverflow/SKILL.md`). Both resolve across all configured roots without warnings.
 - Generic skills in `otenydoo` never link into private business repositories.
-- Links that intentionally escape `.claude/skills/` (`_escapes_skills_tree`, such as cross-repo paths or `.claude/commands/` files) stay untouched with no warning.
-- Links to excluded files (`sync_to_knowledge: false`, `plans/`, `review-meetings/`) stay untouched with no warning **as long as the target file still exists on disk**. Deleting an excluded file while a synced article still links to it triggers `WARNING: Could not resolve link` and turns an Odoo.sh build orange.
+- Links that intentionally escape `.claude/skills/` (`_escapes_skills_tree`, such as cross-repo paths or `.claude/commands/` files) or target excluded files (`sync_to_knowledge: false`, `plans/`, `review-meetings/`) are unwrapped from `<a href="...md">label</a>` into plain non-clickable text with no warning, so Odoo Articles never displays broken `.md` links. Deleting an excluded file while a synced article still links to it triggers `WARNING: Could not resolve link` and turns an Odoo.sh build orange.
 - Percent-encoded filenames (spaces, em dashes) are decoded with `urllib.parse.unquote` before lookup.
 
 ## Troubleshooting

@@ -1,6 +1,3 @@
----
-sync_to_knowledge: false
----
 # Odoo 19 Portal — Template Inheritance, Asset Bundles, Branding & Interactions
 
 Reference for customizing and re-skinning the Odoo 19 portal via QWeb template inheritance, frontend SCSS/JS asset bundles, `public.interactions`, OWL signature/dialog islands, and a minimal branding addon recipe.

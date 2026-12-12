@@ -1,7 +1,6 @@
 ---
 name: oteny-cloud-filestore
 description: "Generic Odoo 19 module storing ir.attachment files in an S3-compatible bucket. Covers modes (off, production, clone), setup, save/read/download/delete, GDSF read cache, outage fallback, catch-up cron, cloud_dump, and reverse migration."
-sync_to_knowledge: false
 ---
 # Cloud Filestore (oteny_cloud_filestore)
 

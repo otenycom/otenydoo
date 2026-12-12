@@ -1,7 +1,3 @@
----
-sync_to_knowledge: false
----
-
 # Testing Patterns and Frontend Tests
 
 Patterns for writing Odoo 19 Python ORM tests, non-superuser ACL checks, recompute-migration tests, common pitfalls, Hoot JS unit tests, and browser testing.

@@ -1,7 +1,6 @@
 ---
 name: odoo-development
 description: "Odoo 19 development patterns and best practices: ORM, computes, XML, SCSS, migrations, testing, and portal framework. Use when writing or reviewing Python models, XML views, portal pages, tests, or frontend code in any Odoo addon."
-sync_to_knowledge: false
 ---
 # Odoo 19 Development
 

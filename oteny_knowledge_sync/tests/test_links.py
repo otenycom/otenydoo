@@ -191,19 +191,22 @@ class TestSkillSyncLinks(TransactionCase):
             f"escape the skills tree. Got: {[r.getMessage() for r in offending]}",
         )
 
-        # Original hrefs preserved verbatim — links stay as-is, just not rewritten.
+        # Links outside the synced skills tree unwrap to plain text so Articles
+        # does not render dead clickable .md links.
         external_article.invalidate_recordset(["body"])
-        self.assertIn(
+        self.assertNotIn(
             external_href,
             external_article.body,
-            "External-tree href should be preserved unchanged in the article body",
+            "External-tree .md href should be unwrapped so it is not a broken link in Articles",
         )
+        self.assertIn("External", external_article.body)
         sibling_dir_article.invalidate_recordset(["body"])
-        self.assertIn(
+        self.assertNotIn(
             sibling_dir_href,
             sibling_dir_article.body,
-            "Sibling-directory href should be preserved unchanged in the article body",
+            "Sibling-directory .md href should be unwrapped so it is not a broken link in Articles",
         )
+        self.assertIn("/profile", sibling_dir_article.body)
 
     def test_sibling_claude_folder_link_no_warning(self):
         """A link into a NON-SYNCED sibling folder of .claude (e.g. commands/) must not
@@ -246,11 +249,12 @@ class TestSkillSyncLinks(TransactionCase):
         )
 
         sibling_article.invalidate_recordset(["body"])
-        self.assertIn(
+        self.assertNotIn(
             sibling_href,
             sibling_article.body,
-            "Sibling-.claude href should be preserved unchanged in the article body",
+            "Sibling-.claude .md href should be unwrapped so it is not a broken link in Articles",
         )
+        self.assertIn("/profile", sibling_article.body)
 
     def test_escapes_skills_tree_classification(self):
         """The rule itself: only paths under skills/ are candidates for an article."""
@@ -302,13 +306,14 @@ class TestSkillSyncLinks(TransactionCase):
             f"Got: {[r.getMessage() for r in offending]}",
         )
 
-        # Link preserved verbatim — not rewritten to a Knowledge URL.
+        # Unwrapped to plain text — no dead clickable .md link in Articles.
         agentonly_ref.invalidate_recordset(["body"])
-        self.assertIn(
+        self.assertNotIn(
             excluded_href,
             agentonly_ref.body,
-            "Agent-only skill href should be preserved unchanged in the article body",
+            "Agent-only skill href should be unwrapped so it is not a broken link in Articles",
         )
+        self.assertIn("Agent Only", agentonly_ref.body)
 
     def test_percent_encoded_agent_only_link_no_warning(self):
         """A file name with a space or an em dash is percent-encoded in the href.
@@ -346,11 +351,12 @@ class TestSkillSyncLinks(TransactionCase):
             f"Got: {[r.getMessage() for r in offending]}",
         )
         source.invalidate_recordset(["body"])
-        self.assertIn(
+        self.assertNotIn(
             encoded_href,
             source.body,
-            "The encoded href should stay unchanged when the target is agent-only",
+            "The encoded href should be unwrapped when the target is agent-only",
         )
+        self.assertIn("Note", source.body)
 
     def test_percent_encoded_href_resolves_to_article(self):
         """The same encoded file name resolves when the target is published."""

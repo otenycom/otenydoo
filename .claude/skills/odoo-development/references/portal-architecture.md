@@ -1,6 +1,3 @@
----
-sync_to_knowledge: false
----
 # Odoo 19 Portal — Architecture & Request Lifecycle
 
 Reference for the Odoo 19 Community `portal` addon architecture, `/my/*` HTTP routing, `CustomerPortal` hooks, page rendering, `_document_check_access()`, PDF report streaming, and controller `sudo()` discipline.

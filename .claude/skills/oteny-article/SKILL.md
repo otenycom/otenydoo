@@ -1,7 +1,6 @@
 ---
 name: oteny-article
 description: "Generic Odoo 19 Community module oteny_article replacing Enterprise Knowledge for prompts, rules, manuals, and synced skills. Covers the Articles screen, tree/search, locked articles, and migration from Knowledge. Use when debugging or extending oteny_article."
-sync_to_knowledge: false
 ---
 # Articles (oteny_article)
 

@@ -1,6 +1,3 @@
----
-sync_to_knowledge: false
----
 # Odoo 19 Portal — Security Model for Logged-in Portal Users
 
 Reference for logged-in Odoo 19 portal users: identity groups (`base.group_portal`), `portal.wizard`, `auth_signup`, model ACLs (`ir.model.access`), record rules (`ir.rule`), and controller `sudo()` safety.

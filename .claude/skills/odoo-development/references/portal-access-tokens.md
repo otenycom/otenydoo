@@ -1,6 +1,3 @@
----
-sync_to_knowledge: false
----
 # Odoo 19 Portal — `portal.mixin` and Access-Token Security
 
 Reference for `portal.mixin`, `access_token` share links, signed `(pid, hash)` URLs, notification email View buttons, concrete Odoo consumers, and the `portal.share` wizard.

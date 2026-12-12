@@ -1,8 +1,8 @@
 ---
 name: oteny-cloud-filestore
 description: Generic Odoo 19 module that keeps the contents of user files (ir.attachment) in an S3-compatible bucket. A production database writes with a key from odoo.conf, a clone reads with a read-only key from system parameters and never writes or deletes. Covers the modes (off, production, clone), the setup, the behaviour on save, read, download and delete, the outage fallback and alert, the catch-up cron, the reverse migration, the known limits and the live tests. Use when you set up the bucket for a database, debug a missing file on a clone, read an outage alert, move files back to the local filestore, or extend the module.
+sync_to_knowledge: false
 ---
-
 # Cloud Filestore (oteny_cloud_filestore)
 
 The module stores the contents of user files in an S3-compatible bucket instead

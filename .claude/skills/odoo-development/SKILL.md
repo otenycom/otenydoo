@@ -1,8 +1,8 @@
 ---
 name: odoo-development
 description: Odoo 19 development patterns and best practices for this workspace. Covers ORM patterns, compute methods, testing guidelines, XML conventions, and SCSS handling. Use when writing or reviewing Python models, XML views, tests, or frontend code in any Odoo addon.
+sync_to_knowledge: false
 ---
-
 # Odoo 19 Development
 
 Development patterns and best practices for Odoo 19 addons in this workspace. This skill applies to crewradar, riverflow, rivercreds, and oteny_audit modules. Based on official [Odoo Coding Guidelines](https://www.odoo.com/documentation/19.0/contributing/development/coding_guidelines.html).

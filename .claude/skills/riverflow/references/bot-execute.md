@@ -1,8 +1,8 @@
 ---
 name: riverflow-bot-execute
 description: Bot Execute API, one-live-slot gating, inline queue drain, signed-in login-park resume, and human transition fence in riverflow.
+sync_to_knowledge: false
 ---
-
 # Riverflow — Bot Execute and One Live Slot
 
 Part of [Riverflow](../SKILL.md).

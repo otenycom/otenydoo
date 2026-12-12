@@ -61,9 +61,11 @@ paths, model and field names, flags, numbers. Hard-wrap committed markdown at
   reference tables in focused files under `<skill>/references/`.
 - **YAML frontmatter and Knowledge sync.** Always quote YAML `description:`
   values that contain a colon (`:`) so `parse_frontmatter` never drops
-  `sync_to_knowledge: false`. Set `sync_to_knowledge: false` on roadmaps and
-  non-manual runbooks; keep `riverflow/SKILL.md` and `oteny-audit/SKILL.md`
-  synced to Odoo Articles until Wilma has read-only disk `.md` lookup.
+  `sync_to_knowledge: false`. Odoo Articles (`oteny.article`) holds user-facing
+  manuals, business workflows, and the glossary. Set `sync_to_knowledge: false`
+  on developer skill roots, roadmaps, and developer technical references; AI
+  assistants such as Wilma read unsynced `.claude/skills/**/*.md` technical
+  references directly from disk.
 - **Public-repo privacy gate.** This repository is public. Never commit client
   names, GCP project IDs, bucket names, personal email addresses, IP addresses,
   1Password accounts, or homelab details to any code or `.md` file here. Keep

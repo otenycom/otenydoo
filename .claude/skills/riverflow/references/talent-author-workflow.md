@@ -1,3 +1,7 @@
+---
+sync_to_knowledge: false
+---
+
 # Talent author: riverflow execute
 
 The recipe a bot reads lives in the module Talent

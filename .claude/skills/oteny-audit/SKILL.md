@@ -1,8 +1,8 @@
 ---
 name: oteny-audit
 description: Automatic audit logging for all Odoo models with parent/child reference tracking, aggregated views, Audit form tab, secret redaction, remarks, and configurable cleanup. Covers coverage rules, record naming, developer hooks, end-user UI, and retention settings. Use when adding audit parent references to models, suppressing audit for specific operations, browsing audit logs, configuring retention settings, or querying audit history for record reconstruction.
+sync_to_knowledge: false
 ---
-
 # Oteny Audit
 
 Automatic audit logging module for Odoo 19. Patches the ORM to log creates,

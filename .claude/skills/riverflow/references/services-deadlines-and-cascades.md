@@ -1,8 +1,8 @@
 ---
 name: riverflow-services-deadlines-and-cascades
 description: Service template placement, unified Add Service picker, subject cascade, Group Events, child cascades, deadlines, bulk transitions, and auto-add rules in riverflow.
+sync_to_knowledge: false
 ---
-
 # Riverflow — Services, Deadlines, Cascades, and Auto-Add
 
 Part of [Riverflow](../SKILL.md).

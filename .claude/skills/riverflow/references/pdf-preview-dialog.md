@@ -1,3 +1,7 @@
+---
+sync_to_knowledge: false
+---
+
 # PDF preview dialog (`riverflow_pdf_preview`)
 
 *Developer reference. Built on 5-Nov-2026 (Ries) for the PoA - DE Permit Renewal of CrewRadar.*

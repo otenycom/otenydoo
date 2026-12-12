@@ -1,8 +1,8 @@
 ---
 name: riverflow-chatter-wizards-and-ui
 description: Technical reference for riverflow models, transition wizards, Save Check, chatter review and Send Email, upload-race prevention, wizard attachments, bounce tasks, and Key Files.
+sync_to_knowledge: false
 ---
-
 # Riverflow — Technical Reference: Wizards, Chatter, and UI
 
 Part of [Riverflow](../SKILL.md).

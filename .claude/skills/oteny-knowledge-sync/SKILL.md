@@ -1,8 +1,8 @@
 ---
 name: oteny-knowledge-sync
 description: One-way sync of markdown skill files from .claude/skills/ to Odoo Articles (oteny.article). Covers the sync process, default directory exclusions, link rewriting across configured roots, image embedding, mermaid rendering, manual-call traps, and troubleshooting. Use when editing oteny_knowledge_sync, adding a new Articles root, or debugging a stale, missing, or warning-producing skill article.
+sync_to_knowledge: false
 ---
-
 # Knowledge Skill Sync
 
 > One-way sync of markdown skill files from `.claude/skills/` to Odoo Articles (`oteny.article`, module `oteny_article`).

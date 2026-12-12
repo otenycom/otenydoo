@@ -1,3 +1,7 @@
+---
+sync_to_knowledge: false
+---
+
 # Workflow XML Guide
 
 Detailed patterns for writing riverflow workflow XML files.

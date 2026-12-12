@@ -1,8 +1,8 @@
 ---
 name: oteny-oops
 description: Generic Odoo 19 Community module oteny_oops — the Oops Log. Every time the web client opens its error dialog ("Oops! Something went wrong…"), the dialog writes the fault to the model oteny.oops.log (the error, the message, the server and client traceback, the page, the user, the time) and shows a link to the record. Only Settings administrators read it, under Settings › Technical › Oteny › Oops Log (debug mode). Covers what is written and what is not, the fingerprint and the repeat guard, the 1 MB limit, the daily clean-up (oteny_oops.max_age_days, default 30), the files and the tests. Use when you read a user's fault, debug why the dialog shows no link, change the Oops Log, or replace the Share button of Enterprise Documents on Community.
+sync_to_knowledge: false
 ---
-
 # Oops Log (oteny_oops)
 
 On Odoo Enterprise, the Documents app adds a **Share** button to the error

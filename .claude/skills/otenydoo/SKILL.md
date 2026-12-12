@@ -1,8 +1,8 @@
 ---
 name: otenydoo
 description: The repository of Oteny's generic Odoo modules — the layering rule, the release order, how a business module extends a generic one, and which checkout to write in. New work is written in ~/oteny/otenydoo. The otenydoo folder inside a business checkout is the deploy pin.
+sync_to_knowledge: false
 ---
-
 # Otenydoo
 
 ## The rule

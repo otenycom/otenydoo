@@ -1,8 +1,8 @@
 ---
 name: oteny-article
 description: Generic Odoo 19 Community module oteny_article, a tree of HTML articles that replaces the Enterprise Knowledge app for prompts, rules, manuals and synced skills. Covers the Articles screen (a left column with a search box and the tree of contents, a reading page, the menu that opens the first article), locked articles, the order of the top-level articles, the install hook that takes over Knowledge articles (workspace and shared only, never private pages or gallery templates), the files and the tests. Use when a user cannot find or open an article, when you change the article form, or when you move a database from Knowledge to oteny_article.
+sync_to_knowledge: false
 ---
-
 # Articles (oteny_article)
 
 The module holds the articles that the Enterprise Knowledge app held: the

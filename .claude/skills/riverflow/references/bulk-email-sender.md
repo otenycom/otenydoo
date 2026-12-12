@@ -1,3 +1,7 @@
+---
+sync_to_knowledge: false
+---
+
 # Bulk Email Sending on Workflow Transitions
 
 Developer reference for running `riverflow.service.email.sender.wizard` across multiple services in one batch via **Actions > Run Transition** (`allow_bulk=True` on `riverflow.transition`).

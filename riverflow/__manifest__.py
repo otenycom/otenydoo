@@ -1,6 +1,6 @@
 {
     "name": "Riverflow",
-    "version": "19.0.2.7",
+    "version": "19.0.2.8",
     "depends": ["base", "mail", "oteny_shortcut", "oteny_bot"],
     "author": "Vriend Studio",
     "category": "Workflow",

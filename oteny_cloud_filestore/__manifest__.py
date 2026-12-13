@@ -1,6 +1,6 @@
 {
     "name": "Cloud Filestore",
-    "version": "19.0.1.155",
+    "version": "19.0.1.156",
     "category": "Tools",
     "summary": "Keep the contents of user files in an S3 bucket",
     "description": """

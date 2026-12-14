@@ -1,6 +1,6 @@
 {
     "name": "Riverflow",
-    "version": "19.0.2.13",
+    "version": "19.0.2.14",
     "depends": ["base", "mail", "oteny_shortcut", "oteny_bot"],
     "author": "Vriend Studio",
     "category": "Workflow",
@@ -38,6 +38,7 @@
         "views/riverflow_check_result_views.xml",
         "views/res_config_settings_views.xml",
         "views/res_partner_views.xml",
+        "views/mail_message_views.xml",
         "data/transition_action_data.xml",
         "data/workflow_service_task.xml",
         "data/workflow_service_review.xml",

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-inherit="mail.Message" t-inherit-mode="extension">
+        <xpath expr="//div[@name='header']//small[hasclass('o-mail-Message-date')]" position="after">
+            <span t-if="env.debug and !message.is_transient"
+                class="o-riverflow-MessageImportance badge ms-1"
+                t-att-class="(message.riverflow_importance or 0) > 0 ? 'text-bg-info' : 'text-bg-secondary'"
+                title="Riverflow importance">
+                riverflow_importance: <t t-esc="message.riverflow_importance or 0"/>
+            </span>
+        </xpath>
+    </t>
+</templates>

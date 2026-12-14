@@ -49,3 +49,4 @@ from . import test_start_transition_name
 from . import test_linked_transition_buttons
 from . import test_bulk_transition
 from . import test_bulk_email_sender
+from . import test_internal_note_importance

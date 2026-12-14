@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+    <record id="view_mail_message_list_importance" model="ir.ui.view">
+        <field name="name">mail.message.list.riverflow.importance</field>
+        <field name="model">mail.message</field>
+        <field name="inherit_id" ref="mail.view_message_tree"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='res_id']" position="after">
+                <field name="riverflow_importance" groups="base.group_no_one" optional="show"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_mail_message_form_importance" model="ir.ui.view">
+        <field name="name">mail.message.form.riverflow.importance</field>
+        <field name="model">mail.message</field>
+        <field name="inherit_id" ref="mail.mail_message_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='is_internal']" position="after">
+                <field name="riverflow_importance" groups="base.group_no_one"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>

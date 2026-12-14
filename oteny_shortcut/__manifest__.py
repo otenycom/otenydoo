@@ -1,6 +1,6 @@
 {
     "name": "View Shortcuts",
-    "version": "19.0.1.435",
+    "version": "19.0.1.436",
     "depends": ["web"],
     "author": "Oteny",
     "category": "Tools",

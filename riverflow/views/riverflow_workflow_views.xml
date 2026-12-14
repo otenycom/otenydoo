@@ -13,6 +13,7 @@
                         class="oe_highlight" />
                 </header>
                 <sheet>
+                    <field name="model" invisible="1" />
                     <widget name="web_ribbon" title="Archived" bg_color="text-bg-danger"
                         invisible="active" />
                     <div class="oe_title">
@@ -22,24 +23,27 @@
                             <field name="name" class="w-100" on_change="1" />
                         </h1>
                     </div>
-                    <group>
-                        <group>
+                    <group name="workflow_settings">
+                        <group name="workflow_info">
                             <field name="model_id" on_change="1" />
                             <field name="description" />
                             <field name="icon" on_change="1" />
                             <field name="icon_name_html" readonly="1" />
                         </group>
-                        <group>
+                        <group name="workflow_service_behavior" string="Service Behavior"
+                            invisible="model != 'riverflow.service'">
+                            <field name="enforce_single_open" />
+                            <field name="is_recurring" />
+                            <field name="is_review" />
+                        </group>
+                        <group name="workflow_supply_order" string="Supply &amp; Service Fields"
+                            invisible="model != 'riverflow.service'">
                             <field name="is_supply_order" />
                             <field name="has_supply_quantity" />
                             <field name="has_supply_unit_price" />
                             <field name="has_supplier" />
                             <field name="has_legs" />
                             <field name="has_supply_time" />
-                            <field name="auto_complete_state_id" />
-                            <field name="enforce_single_open" />
-                            <field name="is_recurring" />
-                            <field name="is_review" />
                         </group>
                     </group>
                     <notebook>

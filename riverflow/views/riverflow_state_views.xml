@@ -7,6 +7,8 @@
         <field name="arch" type="xml">
             <form>
                 <sheet>
+                    <field name="workflow_model" invisible="1" />
+                    <field name="workflow_is_supply_order" invisible="1" />
                     <widget name="web_ribbon" title="Archived" bg_color="text-bg-danger"
                         invisible="active" />
                     <div class="oe_title">
@@ -16,32 +18,36 @@
                             <field name="name" class="w-100" on_change="1" />
                         </h1>
                     </div>
-                    <group>
-                        <group>
+                    <group name="state_header">
+                        <group name="state_info">
                             <field name="workflow_id" readonly="1" />
                             <field name="description" />
                             <field name="color_int" widget="color_picker" />
-                            <!-- The deadline a task takes when a step brings it
-                                 into this state (release R5c). -->
+                        </group>
+                        <group name="state_behavior" string="State Behavior">
+                            <field name="is_end_state" />
+                            <field name="is_cancelled_state" />
+                            <field name="hide_in_statusbar" />
+                            <field name="is_back_office_state" />
+                            <field name="is_supply_order_delivered" invisible="not workflow_is_supply_order" />
+                        </group>
+                    </group>
+                    <group name="state_settings">
+                        <group name="state_deadline" string="Deadline"
+                            invisible="workflow_model != 'riverflow.service'">
                             <field name="deadline_on_entry" />
                             <field name="deadline_rule_from" invisible="deadline_on_entry != 'rule'"
                                 required="deadline_on_entry == 'rule'" />
                             <field name="deadline_days" invisible="deadline_on_entry not in ('rule', 'followup')" />
                         </group>
-                        <group>
-                            <field name="is_end_state" />
-                            <field name="is_cancelled_state" />
-                            <field name="is_supply_order_delivered" />
-                            <field name="hide_in_statusbar" />
-                            <field name="show_state_in_crew_planning" />
-                            <!-- Credential planning reads these two flags (who
-                                 has holder rows, which onboarding documents show);
-                                 they were set in data only and invisible here. -->
-                            <field name="counts_as_active_employment" />
-                            <field name="requires_onboarding_credentials" />
-                            <field name="auto_progress_on_children_done" />
-                            <field name="auto_done_children_on_enter" />
+                        <group name="state_children" string="Child Services">
+                            <field name="auto_progress_on_children_done"
+                                invisible="workflow_model != 'riverflow.service'" />
+                            <field name="auto_done_children_on_enter"
+                                invisible="workflow_model != 'riverflow.service'" />
                             <field name="execute_child_transitions" />
+                        </group>
+                        <group name="state_bot" string="Bot Automation">
                             <field name="is_owned_by_bot" />
                             <field name="bot_stage" />
                             <field name="bot_timeout_minutes" />
@@ -89,7 +95,6 @@
                 <field name="is_end_state" />
                 <field name="is_supply_order_delivered" />
                 <field name="hide_in_statusbar" />
-                <field name="show_state_in_crew_planning" />
                 <field name="auto_progress_on_children_done" optional="hide" />
                 <field name="auto_done_children_on_enter" optional="hide" />
                 <field name="execute_child_transitions" optional="hide" />

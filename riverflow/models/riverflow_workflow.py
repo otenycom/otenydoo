@@ -32,35 +32,26 @@ class RiverflowWorkflow(models.Model):
 
     state_ids = fields.One2many("riverflow.state", "workflow_id", string="Workflow states")
 
-    auto_complete_state_id = fields.Many2one(
-        "riverflow.state",
-        string="Auto-Complete State",
-        domain="[('workflow_id', '=', id), ('is_end_state', '=', True)]",
-        help="End state for services auto-completed when a credential plan item "
-        "becomes 'issued'. Set to 'Not Needed' or similar end state.",
-    )
-
     is_recurring = fields.Boolean(
-        "Recurring",
+        "Recurring Service",
         help="A service of a recurring workflow is a Recurring Service: it has no end state and "
         "goes around once per period. It shows under Services → Recurring.",
     )
 
     is_review = fields.Boolean(
-        "Review",
+        "Review Service",
         help="The services of this workflow check work; they do not do work. A review service "
         "does not count as started work on its parent service.",
     )
 
     enforce_single_open = fields.Boolean(
-        "Enforce Single Open Service",
+        "One Open Service per Subject",
         default=False,
-        help="One open service per subject. The automatic rules create at most one "
-        "open (active, not closed) service per record on this workflow, the "
-        "database refuses a second one, and a person who archives or deletes the "
-        "open service that has not started gets it back at once, with a message "
-        "that names the step to close it. Use it where a record must always have "
-        "exactly one open task, such as a document renewal.",
+        help="Allows at most one open service of this workflow per employee, ship, or log entry. "
+        "Auto-add services will not create a second open service, and archiving or deleting an "
+        "unstarted open service restores it immediately with a message naming the transition to "
+        "close it. Use this where a record must keep exactly one open service, such as a "
+        "credential renewal.",
     )
 
     workflow_start_transition_ids = fields.One2many(
@@ -79,37 +70,39 @@ class RiverflowWorkflow(models.Model):
     display_name = fields.Char("Display Name", compute="_compute_display_name", store=True, index=True)
 
     is_supply_order = fields.Boolean(
-        "Is Supply Order",
-        help="If checked, this workflow is for a supply order, e.g a Taxi Order",
+        "Supply Order",
+        help="Marks this workflow as a supply order (for example a taxi or train booking), "
+        "enabling delivery tracking on its states and supply-order filters on its services.",
         required=False,
         tracking=True,
     )
     has_supply_quantity = fields.Boolean(
-        "Has Supply Quantity",
-        help="If checked, this workflow has a supply quantity field",
+        "Show Quantity",
+        help="Shows the quantity field on services of this workflow.",
         tracking=True,
         default=False,
     )
     has_supply_unit_price = fields.Boolean(
-        "Has Cost Price",
-        help="If checked, this workflow has a cost price field",
+        "Show Cost Price",
+        help="Shows the cost price field on services of this workflow.",
         tracking=True,
         default=False,
     )
     has_supplier = fields.Boolean(
-        "Has Supplier",
-        help="If checked, this workflow has a supplier field. If not, it is a self arranged service such as a flight booking.",
+        "Show Supplier",
+        help="Shows the supplier field on services of this workflow. Leave unchecked for "
+        "self-arranged services such as flight bookings.",
         tracking=True,
         default=False,
     )
     has_legs = fields.Boolean(
-        "Has Legs",
-        help="If checked, this workflow has route-legs for ground transport services.",
+        "Show Route Legs",
+        help="Shows the route-legs section on services of this workflow for ground transport.",
         tracking=True,
         default=False,
     )
     has_supply_time = fields.Boolean(
-        "Has Time of Day",
+        "Show Time of Day",
         help="If checked, services in this workflow show a time-of-day field "
         "for recording appointment times, pickup times, or departure times.",
         tracking=True,

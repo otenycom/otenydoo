@@ -482,3 +482,16 @@ Plan -> Arrange -> Working -> Completed
            ↓
        Cancelled
 ```
+
+## Workflow and State Form View Flag Grouping
+
+`riverflow.workflow` (`workflow_view_form`) and `riverflow.state` (`state_view_form`) follow the same five rules for organizing flags and behavioral settings across layered modules:
+
+1. **Module ownership in XML:** Every settings `<group>` is owned by the module that **consumes** the behavior. A higher module never injects fields into another module's group. If a lower module defines a flag for historical reasons that only a higher module reads, the consuming module moves it into its own group using XML `position="move"`.
+2. **User-facing group labels (`Feature` / domain name, never technical module names):** In code, organize groups by `Module -> Specific feature (if multiple flags)` so ownership stays clear. In the UI (`string="..."`), use plain business or feature names that users understand (for example, `State Behavior`, `Deadline on Entry`, `Child Services`, `Bot Automation`, `Supply Order`, `Service Behavior`, `Credentials`, `Crew Planning`) — never technical module names. Split a module's flags into separate groups only when it owns multiple independent mechanisms with multiple flags each.
+3. **Three-tier visibility (never show no-op checkboxes):**
+   - **Tier 1 — Target model:** Hide a group or field whenever the workflow's target model cannot run its code (`model` on `riverflow.workflow`; non-stored related `workflow_model` on `riverflow.state`).
+   - **Tier 2 — Workflow capability:** On `riverflow.state`, hide flags that only take effect when a workflow-level flag is enabled (for example, `is_supply_order_delivered` hides unless `workflow_is_supply_order` is `True`).
+   - **Tier 3 — Local toggle:** Hide parameter fields when their enabling checkbox or selection is off (for example, `deadline_rule_from` and `deadline_days` depend on `deadline_on_entry`).
+4. **No invisible production flags:** Every flag read by production code must appear in its module's group whenever its Tier 1–3 scope matches, so admins can inspect real behavior on screen without reading XML.
+5. **Container-only inheritance:** Base views expose one named settings container (`workflow_settings` on `workflow_view_form`, `state_settings` on `state_view_form`). Higher modules append their own `<group>` inside that container rather than using positional xpaths (`//group[2]`) or anchoring after a field from another module.

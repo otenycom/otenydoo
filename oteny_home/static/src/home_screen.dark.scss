@@ -4,6 +4,29 @@
         background-color: rgba(#fff, 0.06);
     }
 
+    .o_oteny_home_block_favorites {
+        background: rgba(255, 255, 255, 0.07);
+        border-color: rgba(255, 255, 255, 0.1);
+        box-shadow: 0 4px 16px -6px rgba(0, 0, 0, 0.35);
+    }
+
+    .o_oteny_home_block_title {
+        color: rgba(255, 255, 255, 0.6);
+    }
+
+    .o_oteny_home_block_hint {
+        color: rgba(255, 255, 255, 0.45);
+    }
+
+    .o_oteny_home_star {
+        background: rgba(30, 38, 44, 0.88);
+        color: rgba(255, 255, 255, 0.65);
+
+        &.o_oteny_home_star_active {
+            color: #f0be4f;
+        }
+    }
+
     .o_oteny_home_app {
         --OtenyHomeIcon-box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1), 0 4px 12px rgba(0, 0, 0, 0.3);
 

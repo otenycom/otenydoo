@@ -9,9 +9,11 @@ import {
     fields,
     models,
     mountWebClient,
+    onRpc,
     patchWithCleanup,
     webModels,
 } from "@web/../tests/web_test_helpers";
+import { user } from "@web/core/user";
 import { session } from "@web/session";
 
 // The home screen (oteny_home): the web client opens it when the URL names no
@@ -146,4 +148,171 @@ test("the home screen hides the apps button, an open app shows it", async () => 
     await animationFrame();
     expect(".o_oteny_home").toHaveCount(1);
     expect(".o_menu_toggle").toHaveCount(0);
+});
+
+test("the user's saved home_apps_order puts their chosen favorites first", async () => {
+    patchWithCleanup(user, {
+        get settings() {
+            return {
+                id: 1,
+                home_apps_order: JSON.stringify({ favorites: ["test.radar", "test.partners"] }),
+            };
+        },
+    });
+    await mountWebClient();
+    await animationFrame();
+
+    expect(queryAllTexts(".o_oteny_home_block_favorites .o_oteny_home_caption")).toEqual([
+        "Radar",
+        "Partners",
+    ]);
+    expect(queryAllTexts(".o_oteny_home_block_all .o_oteny_home_caption")).toEqual([
+        "Calendar",
+        "Contacts",
+    ]);
+});
+
+test("starring or dragging an app moves it between Favorites and All Apps and saves on the user", async () => {
+    onRpc("set_res_users_settings", ({ kwargs }) => {
+        expect.step(kwargs.new_settings);
+        return kwargs.new_settings;
+    });
+    await mountWebClient();
+    await animationFrame();
+
+    // Star Radar into Favorites
+    await contains(".o_oteny_home_draggable[data-menu-xmlid='test.radar']").hover();
+    await contains(".o_oteny_home_draggable[data-menu-xmlid='test.radar'] .o_oteny_home_star", {
+        visible: false,
+    }).click();
+    await animationFrame();
+    expect(queryAllTexts(".o_oteny_home_block_favorites .o_oteny_home_caption")).toEqual(["Radar"]);
+
+    // Drag Contacts before Radar in Favorites via native HTML5 drag events
+    const contacts = document.querySelector(".o_oteny_home_draggable[data-menu-xmlid='test.contacts']");
+    const radar = document.querySelector(".o_oteny_home_draggable[data-menu-xmlid='test.radar']");
+    const dt = new DataTransfer();
+    contacts.dispatchEvent(new DragEvent("dragstart", { bubbles: true, dataTransfer: dt }));
+    radar.dispatchEvent(new DragEvent("dragover", { bubbles: true, cancelable: true, dataTransfer: dt }));
+    radar.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: dt }));
+    contacts.dispatchEvent(new DragEvent("dragend", { bubbles: true }));
+    await animationFrame();
+
+    expect(queryAllTexts(".o_oteny_home_block_favorites .o_oteny_home_caption")).toEqual([
+        "Contacts",
+        "Radar",
+    ]);
+    expect.verifySteps([
+        { home_apps_order: JSON.stringify({ favorites: ["test.radar"] }) },
+        { home_apps_order: JSON.stringify({ favorites: ["test.contacts", "test.radar"] }) },
+    ]);
+});
+
+test("starring while searching preserves non-matching favorites", async () => {
+    patchWithCleanup(user, {
+        get settings() {
+            return {
+                id: 1,
+                home_apps_order: JSON.stringify({ favorites: ["test.radar"] }),
+            };
+        },
+    });
+    onRpc("set_res_users_settings", ({ kwargs }) => {
+        expect.step(kwargs.new_settings);
+        return kwargs.new_settings;
+    });
+    await mountWebClient();
+    await animationFrame();
+
+    await contains(".o_oteny_home_search input").edit("cont", { confirm: false });
+    await animationFrame();
+    expect(queryAllTexts(".o_oteny_home_caption")).toEqual(["Contacts"]);
+
+    await contains(".o_oteny_home_draggable[data-menu-xmlid='test.contacts'] .o_oteny_home_star", {
+        visible: false,
+    }).click();
+    await animationFrame();
+
+    await contains(".o_oteny_home_search input").edit("", { confirm: false });
+    await animationFrame();
+
+    expect(queryAllTexts(".o_oteny_home_block_favorites .o_oteny_home_caption")).toEqual([
+        "Radar",
+        "Contacts",
+    ]);
+    expect.verifySteps([
+        { home_apps_order: JSON.stringify({ favorites: ["test.radar", "test.contacts"] }) },
+    ]);
+});
+
+test("dropping a tile onto itself is a no-op with no RPC", async () => {
+    patchWithCleanup(user, {
+        get settings() {
+            return {
+                id: 1,
+                home_apps_order: JSON.stringify({ favorites: ["test.radar", "test.partners"] }),
+            };
+        },
+    });
+    onRpc("set_res_users_settings", ({ kwargs }) => {
+        expect.step(kwargs.new_settings);
+        return kwargs.new_settings;
+    });
+    await mountWebClient();
+    await animationFrame();
+
+    const radar = document.querySelector(".o_oteny_home_draggable[data-menu-xmlid='test.radar']");
+    const dt = new DataTransfer();
+    radar.dispatchEvent(new DragEvent("dragstart", { bubbles: true, dataTransfer: dt }));
+    radar.dispatchEvent(new DragEvent("dragover", { bubbles: true, cancelable: true, dataTransfer: dt }));
+    radar.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: dt }));
+    radar.dispatchEvent(new DragEvent("dragend", { bubbles: true }));
+    await animationFrame();
+
+    expect(queryAllTexts(".o_oteny_home_block_favorites .o_oteny_home_caption")).toEqual([
+        "Radar",
+        "Partners",
+    ]);
+    expect.verifySteps([]);
+});
+
+test("sorting inside All Apps supports right-half after drops", async () => {
+    onRpc("set_res_users_settings", ({ kwargs }) => {
+        expect.step(kwargs.new_settings);
+        return kwargs.new_settings;
+    });
+    await mountWebClient();
+    await animationFrame();
+
+    const calendar = document.querySelector(".o_oteny_home_draggable[data-menu-xmlid='test.calendar']");
+    const partners = document.querySelector(".o_oteny_home_draggable[data-menu-xmlid='test.partners']");
+    const rect = partners.getBoundingClientRect();
+    const dt = new DataTransfer();
+    calendar.dispatchEvent(new DragEvent("dragstart", { bubbles: true, dataTransfer: dt }));
+    partners.dispatchEvent(
+        new DragEvent("dragover", {
+            bubbles: true,
+            cancelable: true,
+            dataTransfer: dt,
+            clientX: rect.left + rect.width * 0.75,
+        })
+    );
+    partners.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: dt }));
+    calendar.dispatchEvent(new DragEvent("dragend", { bubbles: true }));
+    await animationFrame();
+
+    expect(queryAllTexts(".o_oteny_home_block_all .o_oteny_home_caption")).toEqual([
+        "Contacts",
+        "Partners",
+        "Calendar",
+        "Radar",
+    ]);
+    expect.verifySteps([
+        {
+            home_apps_order: JSON.stringify({
+                favorites: [],
+                others: ["test.contacts", "test.partners", "test.calendar", "test.radar"],
+            }),
+        },
+    ]);
 });

@@ -13,3 +13,8 @@ class ResUsersSettings(models.Model):
         help="Show the Christmas scene on the home screen from the first Sunday of Advent "
         "to Epiphany, when the system parameter oteny_home.christmas_scene is on.",
     )
+    home_apps_order = fields.Text(
+        string="Home Screen App Order",
+        help='JSON object {"favorites": [...], "others": [...]} of menu XML IDs '
+        "in the user's preferred order on the home screen.",
+    )

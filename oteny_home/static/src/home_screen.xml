@@ -2,33 +2,114 @@
 <templates xml:space="preserve">
 
     <t t-name="oteny_home.HomeScreen">
-        <div class="o_oteny_home h-100 overflow-auto">
-            <div class="o_oteny_home_page position-relative"
-                t-att-class="{ o_oteny_home_page_christmas: christmasSeason and state.christmasScene }">
+        <div class="o_oteny_home d-flex flex-column position-relative h-100 overflow-hidden">
             <ChristmasScene t-if="christmasSeason" season="christmasSeason" shown="state.christmasScene"
                 onToggle.bind="toggleChristmasScene"/>
-            <div class="container py-4 py-md-5">
-                <div class="o_oteny_home_search position-relative mx-auto mb-4 mb-md-5">
+            <div class="o_oteny_home_page flex-grow-1 position-relative overflow-auto"
+                t-att-class="{ o_oteny_home_page_christmas: christmasSeason and state.christmasScene }">
+            <div class="container py-3 py-md-4">
+                <div class="o_oteny_home_search position-relative mx-auto mb-3 mb-md-4">
                     <i class="fa fa-search position-absolute top-50 translate-middle-y" aria-hidden="true"/>
                     <input t-ref="search" type="search" class="form-control"
                         placeholder="Search apps..." aria-label="Search apps"
                         t-model="state.search" t-on-keydown="onSearchKeydown"/>
                 </div>
-                <t t-set="shownApps" t-value="apps"/>
-                <div t-if="shownApps.length" class="o_oteny_home_apps row g-3 g-md-4 user-select-none">
-                    <div t-foreach="shownApps" t-as="app" t-key="app.id" class="col-4 col-sm-3 col-md-2">
-                        <a class="o_oteny_home_app d-flex flex-column align-items-center p-1 text-decoration-none"
-                            t-att-href="app.href" t-att-data-menu-xmlid="app.xmlid"
-                            t-on-click.prevent="() => this.openApp(app)">
-                            <img t-if="app.webIconData" class="o_oteny_home_icon"
-                                t-att-src="app.webIconData" alt=""/>
-                            <div t-else="" class="o_oteny_home_icon d-flex align-items-center justify-content-center"
-                                t-attf-style="background-color: {{app.webIcon.backgroundColor}};">
-                                <i t-att-class="app.webIcon.iconClass" t-attf-style="color: {{app.webIcon.color}};"/>
+                <t t-set="sec" t-value="sections"/>
+                <div t-if="sec.favorites.length or sec.others.length" class="o_oteny_home_apps o_oteny_home_blocks user-select-none">
+                    <!-- Block 1: Personal Favorites (drag apps here or click star) -->
+                    <section t-if="!state.search.trim() or sec.favorites.length"
+                        class="o_oteny_home_block o_oteny_home_block_favorites"
+                        t-att-class="{ o_oteny_home_drop_active: state.dropZone === 'favorites' }"
+                        t-on-dragover="(ev) => this.onDragOverZone(ev, 'favorites')"
+                        t-on-dragleave="(ev) => this.onDragLeaveZone(ev, 'favorites')"
+                        t-on-drop="(ev) => this.onDrop(ev, 'favorites')">
+                        <div class="o_oteny_home_block_header">
+                            <h6 class="o_oteny_home_block_title text-uppercase">
+                                <i class="fa fa-star me-1 text-warning" aria-hidden="true"/>Favorites
+                            </h6>
+                            <span t-if="!sec.favorites.length" class="o_oteny_home_block_hint">Drag apps here or click a star</span>
+                        </div>
+                        <div class="o_oteny_home_dropzone o_oteny_home_block_grid" data-zone="favorites">
+                            <div t-foreach="sec.favorites" t-as="app" t-key="app.id"
+                                class="o_oteny_home_draggable position-relative"
+                                t-att-class="{
+                                    o_oteny_home_is_dragging: state.draggingXmlid === app.xmlid,
+                                    o_oteny_home_drop_before: state.dropZone === 'favorites' and state.dropTargetXmlid === app.xmlid and state.dropSide === 'before',
+                                    o_oteny_home_drop_after: state.dropZone === 'favorites' and state.dropTargetXmlid === app.xmlid and state.dropSide === 'after',
+                                }"
+                                draggable="true"
+                                t-att-data-menu-xmlid="app.xmlid"
+                                t-on-dragstart="(ev) => this.onDragStart(ev, app)"
+                                t-on-dragover="(ev) => this.onDragOverTile(ev, app, 'favorites')"
+                                t-on-drop="(ev) => this.onDrop(ev, 'favorites', app.xmlid)"
+                                t-on-dragend="onDragEnd">
+                                <a class="o_oteny_home_app d-flex flex-column align-items-center p-1 text-decoration-none"
+                                    draggable="false"
+                                    t-att-href="app.href" t-att-data-menu-xmlid="app.xmlid"
+                                    t-on-click.prevent="() => this.openApp(app)">
+                                    <img t-if="app.webIconData" class="o_oteny_home_icon"
+                                        draggable="false"
+                                        t-att-src="app.webIconData" alt=""/>
+                                    <div t-else="" class="o_oteny_home_icon d-flex align-items-center justify-content-center"
+                                        t-attf-style="background-color: {{app.webIcon.backgroundColor}};">
+                                        <i t-att-class="app.webIcon.iconClass" t-attf-style="color: {{app.webIcon.color}};"/>
+                                    </div>
+                                    <span class="o_oteny_home_caption w-100 text-center text-truncate mt-2" t-esc="app.label"/>
+                                </a>
+                                <button type="button" class="o_oteny_home_star o_oteny_home_star_active"
+                                    title="Remove from Favorites" aria-label="Remove from Favorites"
+                                    t-on-click.stop.prevent="() => this.toggleFavorite(app)">
+                                    <i class="fa fa-star" aria-hidden="true"/>
+                                </button>
                             </div>
-                            <span class="o_oteny_home_caption w-100 text-center text-truncate mt-2" t-esc="app.label"/>
-                        </a>
-                    </div>
+                        </div>
+                    </section>
+
+                    <!-- Block 2: All Apps (alphabetical, transparent so the background shows through) -->
+                    <section t-if="sec.others.length"
+                        class="o_oteny_home_block o_oteny_home_block_all"
+                        t-att-class="{ o_oteny_home_drop_active: state.dropZone === 'others' }"
+                        t-on-dragover="(ev) => this.onDragOverZone(ev, 'others')"
+                        t-on-dragleave="(ev) => this.onDragLeaveZone(ev, 'others')"
+                        t-on-drop="(ev) => this.onDrop(ev, 'others')">
+                        <div class="o_oteny_home_block_header">
+                            <h6 class="o_oteny_home_block_title text-uppercase">All Apps</h6>
+                        </div>
+                        <div class="o_oteny_home_dropzone o_oteny_home_block_grid" data-zone="others">
+                            <div t-foreach="sec.others" t-as="app" t-key="app.id"
+                                class="o_oteny_home_draggable position-relative"
+                                t-att-class="{
+                                    o_oteny_home_is_dragging: state.draggingXmlid === app.xmlid,
+                                    o_oteny_home_drop_before: state.dropZone === 'others' and state.dropTargetXmlid === app.xmlid and state.dropSide === 'before',
+                                    o_oteny_home_drop_after: state.dropZone === 'others' and state.dropTargetXmlid === app.xmlid and state.dropSide === 'after',
+                                }"
+                                draggable="true"
+                                t-att-data-menu-xmlid="app.xmlid"
+                                t-on-dragstart="(ev) => this.onDragStart(ev, app)"
+                                t-on-dragover="(ev) => this.onDragOverTile(ev, app, 'others')"
+                                t-on-drop="(ev) => this.onDrop(ev, 'others', app.xmlid)"
+                                t-on-dragend="onDragEnd">
+                                <a class="o_oteny_home_app d-flex flex-column align-items-center p-1 text-decoration-none"
+                                    draggable="false"
+                                    t-att-href="app.href" t-att-data-menu-xmlid="app.xmlid"
+                                    t-on-click.prevent="() => this.openApp(app)">
+                                    <img t-if="app.webIconData" class="o_oteny_home_icon"
+                                        draggable="false"
+                                        t-att-src="app.webIconData" alt=""/>
+                                    <div t-else="" class="o_oteny_home_icon d-flex align-items-center justify-content-center"
+                                        t-attf-style="background-color: {{app.webIcon.backgroundColor}};">
+                                        <i t-att-class="app.webIcon.iconClass" t-attf-style="color: {{app.webIcon.color}};"/>
+                                    </div>
+                                    <span class="o_oteny_home_caption w-100 text-center text-truncate mt-2" t-esc="app.label"/>
+                                </a>
+                                <button type="button" class="o_oteny_home_star"
+                                    title="Add to Favorites" aria-label="Add to Favorites"
+                                    t-on-click.stop.prevent="() => this.toggleFavorite(app)">
+                                    <i class="fa fa-star-o" aria-hidden="true"/>
+                                </button>
+                            </div>
+                        </div>
+                    </section>
                 </div>
                 <div t-else="" class="o_oteny_home_no_result text-center text-muted mt-5">No app matches your search.</div>
             </div>

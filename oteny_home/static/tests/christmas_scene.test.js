@@ -139,15 +139,22 @@ test("the switch turns the scene off for the user's account and on again", async
     await mountWebClient();
     await animationFrame();
 
+    const searchTopOn = document.querySelector(".o_oteny_home_search").getBoundingClientRect().top;
+    const appsTopOn = document.querySelector(".o_oteny_home_apps").getBoundingClientRect().top;
+
     await contains(".o_oteny_home_christmas_switch").click();
     expect(".o_oteny_home_christmas_off").toHaveCount(1);
     expect(".o_oteny_home_page_christmas").toHaveCount(0);
     expect(".o_oteny_home_christmas_switch").toHaveAttribute("aria-checked", "false");
+    expect(document.querySelector(".o_oteny_home_search").getBoundingClientRect().top).toBe(searchTopOn);
+    expect(document.querySelector(".o_oteny_home_apps").getBoundingClientRect().top).toBe(appsTopOn);
     expect.verifySteps([{ show_christmas_scene: false }]);
 
     await contains(".o_oteny_home_christmas_switch").click();
     expect(".o_oteny_home_christmas_off").toHaveCount(0);
     expect(".o_oteny_home_page_christmas").toHaveCount(1);
+    expect(document.querySelector(".o_oteny_home_search").getBoundingClientRect().top).toBe(searchTopOn);
+    expect(document.querySelector(".o_oteny_home_apps").getBoundingClientRect().top).toBe(appsTopOn);
     expect.verifySteps([{ show_christmas_scene: true }]);
 });
 

@@ -1,3 +1,4 @@
+from datetime import datetime
 import random
 from lxml import etree, html
 from odoo import api, fields, models, tools, _
@@ -316,27 +317,36 @@ class MailThreadReviewMixin(models.AbstractModel):
                 text = ""
             else:
                 text = html2plaintext(text).replace("\n", " ")
-        if len(text) > 100:
+        if (message.riverflow_importance or 0) <= 0 and len(text) > 100:
             text = text[:97] + "..."
         return text
 
     def _compute_messages_summary(self, messages, field_name):
         """Helper method to compute message summaries for both internal notes and external messages"""
-        # Sort messages by creation date, newest first
-        sorted_messages = messages.sorted(key=lambda m: m.create_date, reverse=True)
-        formatted_messages = [self._format_message_for_summary(message) for message in sorted_messages[:3]]
-        if len(formatted_messages) > 0:
+        # Sort by importance first (highest first), then newest first
+        sorted_messages = messages.sorted(
+            key=lambda m: (m.riverflow_importance or 0, m.create_date or datetime.min, m.id),
+            reverse=True,
+        )
+        formatted_messages = []
+        for message in sorted_messages:
+            formatted = self._format_message_for_summary(message)
+            if formatted and formatted.strip():
+                formatted_messages.append(formatted)
+                if len(formatted_messages) == 3:
+                    break
+        if formatted_messages:
             summary = "\n".join(formatted_messages)
             changed = self[field_name] != summary
             self[field_name] = summary
             # A new message is a user change of the stored record. An onchange computes the
             # summary again on its copy of the record (a NewId): that is no change.
-            if self.id and changed:
+            if self.id and changed and not self.env.context.get("skip_user_write_date_update"):
                 self._update_user_write_date()
         else:
             self[field_name] = False  # needed for Odoo search
 
-    @api.depends("message_ids.body")
+    @api.depends("message_ids.body", "message_ids.riverflow_importance")
     def _compute_latest_internal_notes(self):
         for record in self:
             record._compute_messages_summary(record.internal_note_ids, "internal_notes_summary")

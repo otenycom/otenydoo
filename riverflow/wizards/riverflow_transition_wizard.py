@@ -2,6 +2,7 @@ from datetime import timedelta
 
 from odoo import models, fields, api, _, Command
 from odoo.exceptions import UserError, ValidationError
+from odoo.tools import is_html_empty
 
 from ..models.riverflow_state import DEADLINE_FIELDS
 
@@ -366,8 +367,11 @@ class TransitionWizard(models.AbstractModel):
         return action
 
     # abstract methods
+    def _new_note_importance(self):
+        return 0
+
     def create_related_records(self, record):
-        if not self.new_note_invisible and self.new_note:
+        if not self.new_note_invisible and self.new_note and not is_html_empty(self.new_note):
             self.env["mail.message"].create(
                 {
                     "body": self.new_note,
@@ -375,6 +379,7 @@ class TransitionWizard(models.AbstractModel):
                     "res_id": record.id,
                     "message_type": "comment",
                     "subtype_id": self.env.ref("mail.mt_note").id,
+                    "riverflow_importance": self._new_note_importance(),
                     "child_ids": [],
                     "parent_id": [],
                 }

@@ -19,6 +19,14 @@ class MailMessage(models.Model):
         "reply in that forward side-conversation, so it stays separate from the main "
         "thread, out of Send Email, and out of a later Forward of the main thread.",
     )
+    riverflow_importance = fields.Integer(
+        string="Riverflow Importance",
+        default=0,
+        help="Higher values sort first in Top 3 Internal Notes; 0 sorts by time.",
+    )
+
+    def _to_store_defaults(self, target):
+        return super()._to_store_defaults(target) + ["riverflow_importance"]
 
 
 class MailThread(models.AbstractModel):
@@ -35,7 +43,7 @@ class MailThread(models.AbstractModel):
     _inherit = "mail.thread"
 
     def _get_message_create_valid_field_names(self):
-        return super()._get_message_create_valid_field_names() | {"is_riverflow_forward"}
+        return super()._get_message_create_valid_field_names() | {"is_riverflow_forward", "riverflow_importance"}
 
     def _message_compute_parent_id(self, parent_id):
         """Keep flat-thread fallback posts (transitions, log notes, new forwards) off a

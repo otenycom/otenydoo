@@ -1,5 +1,6 @@
 from odoo import api, fields, models, Command
 from odoo.exceptions import UserError
+from odoo.tools import is_html_empty
 
 
 class RiverflowEnterAirlineTicketWizard(models.TransientModel):
@@ -77,3 +78,13 @@ class RiverflowEnterAirlineTicketWizard(models.TransientModel):
         """Hook called after new ticket attachments are posted to the service.
         Override in downstream modules to add post-upload processing (e.g. PDF parsing)."""
         pass
+
+    def _new_note_importance(self):
+        return 1
+
+    def create_related_records(self, record):
+        if not self.new_note_invisible and self.new_note and not is_html_empty(self.new_note):
+            prior_important = record.internal_note_ids.filtered(lambda n: (n.riverflow_importance or 0) > 0)
+            if prior_important:
+                prior_important.sudo().write({"riverflow_importance": 0})
+        return super().create_related_records(record)

@@ -1,6 +1,6 @@
 {
     "name": "Oteny Articles",
-    "version": "19.0.1.159",
+    "version": "19.0.1.160",
     "summary": "A small tree of HTML articles: prompts, rules and synced skills, without the Enterprise Knowledge app.",
     "description": """
 A plain article model for Odoo Community: a name, an emoji, an HTML body and a

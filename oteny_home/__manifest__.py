@@ -1,6 +1,6 @@
 {
     "name": "Oteny Home Screen",
-    "version": "19.0.1.155",
+    "version": "19.0.1.156",
     "summary": "A start screen with every app as an icon, for Odoo Community.",
     "description": """
 Odoo Community opens the first app after login and lists the apps only in a

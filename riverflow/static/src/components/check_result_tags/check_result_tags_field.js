@@ -79,7 +79,15 @@ export const checkResultTagsField = {
         const existingNames = new Set(related.map((field) => field.name));
         for (const extra of [
             { name: "color", type: "integer" },
-            { name: "severity", type: "selection" },
+            {
+                name: "severity",
+                type: "selection",
+                selection: [
+                    ["info", _t("Info")],
+                    ["warning", _t("Warning")],
+                    ["error", _t("Error")],
+                ],
+            },
             { name: "detail_html", type: "html" },
             { name: "action_label", type: "char" },
         ]) {

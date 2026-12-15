@@ -362,6 +362,14 @@ self.attachment_ids.write(
 
 Applied in: `riverflow_enter_train_ticket.py`, `riverflow_enter_airline_ticket.py`, and the email sender wizard (`_move_uploads_to_service`, riverflow 19.0.1.1407). A wizard that copies the bytes elsewhere and does not move its upload needs no code: riverflow's `ir.attachment._gc_wizard_uploads` deletes a wizard upload that nothing holds after one day ([Riverflow — Wizard Attachment Posting](../../riverflow/references/chatter-wizards-and-ui.md#wizard-attachment-posting)).
 
+## Hidden Wizard Fields Must Live in the View XML
+
+Any `TransientModel` field populated in `default_get()` or `onchange()` that `create()` or an action method relies on must appear in the wizard form XML (`<field name="..." invisible="1" force_save="1" />`). Odoo's web client only sends fields declared in the view on `web_save`; an omitted field triggers a second `default_get()` inside `create()` — which on multi-worker production can execute on a different HTTP worker and create a second record or attachment that disagrees with the preview shown in the dialog.
+
+When `default_get(fields)` runs expensive or side-effecting logic (such as rendering a draft PDF), gate it on whether one of the produced fields is actually in `fields`. Even when a hidden field is present in the view, `create()` still calls `default_get()` for any other model fields omitted from the view.
+
+Test wizard round-trips with `odoo.tests.Form(Wizard)` (not only `Wizard.create(Wizard.default_get(list(Wizard._fields)))`): `Form` reads the compiled XML view and catches missing hidden fields that raw `default_get` tests hide.
+
 ## Inheriting Transient Wizards Need Their Own `ir.model.access`
 
 A wizard created with `_name = "x.new.wizard"` **and** `_inherit = "base.wizard"` is a **new model** (prototype inheritance), not an extension of the base. It does **not** inherit the base wizard's `ir.model.access` rules — it needs its own row, or non-superuser users hit *"You are not allowed to access '…' (x.new.wizard). No group currently allows this operation."*
@@ -441,3 +449,7 @@ RPC: no request, no access check for users without the Settings right.
 Incident and fix: oteny_shortcut 19.0.1.246 (`x2many_field_patch.js`,
 `form_wide_toggle.js`, `models/ir_http.py`); the browser tour
 `riverflow_team_form_opens` reproduces it, server-side tests cannot.
+
+### Selection fields in JS `relatedFields` must declare `selection`
+
+For an `x2many` field widget that defines `relatedFields` (for example a `many2many_tags` subclass), `Field.parseFieldNode` passes those descriptors straight into `views.default.fields` instead of copying metadata from `models[comodel].fields`. When a record arrives with value `false` — which `SampleServer` always emits for co-model fields outside `id`, `display_name`, and `color` on any empty `sample="1"` list or kanban view — `parseServerValue` calls `field.selection.find(...)` and crashes with `TypeError: Cannot read properties of undefined (reading 'find')` if `selection` was omitted. Always include `selection: [["key", _t("Label")], ...]` on any `{ name, type: "selection" }` entry in `relatedFields` (matching core `many2many_avatar_resource_field.js`), and add a Hoot test that mounts an empty `<list sample="1">` view. Incident and fix: `riverflow/static/src/components/check_result_tags/check_result_tags_field.js` (Oops Log 37, 15-Dec-2026).

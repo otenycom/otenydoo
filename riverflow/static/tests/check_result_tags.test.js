@@ -202,3 +202,48 @@ test("clicking action button calls action_resolve and reloads root unless noRelo
     expect(resolveCalls).toEqual([[[1]], [[1]]]);
     expect(readCount).toBe(initialReads + 1);
 });
+
+test("empty list view with sample=1 renders sample rows without crashing", async () => {
+    CheckSubject._records = [];
+
+    await mountView({
+        type: "list",
+        resModel: "check.subject",
+        arch: `
+            <list sample="1">
+                <field name="name"/>
+                <field name="check_result_ids" widget="riverflow_check_result_tags"
+                    options="{'color_field': 'color'}" readonly="1"/>
+            </list>
+        `,
+    });
+
+    expect(".o_list_view").toHaveCount(1);
+    expect(".o_view_sample_data").toHaveCount(1);
+    expect(".o_data_row").toHaveCount(10);
+});
+
+test("check result with unset severity parses without crashing", async () => {
+    RiverflowCheckResult._records.push({
+        id: 3,
+        name: "Unset severity warning",
+        color: 0,
+        severity: false,
+        detail_html: false,
+        action_label: false,
+    });
+    CheckSubject._records = [
+        {
+            id: 11,
+            name: "No Severity",
+            check_result_ids: [3],
+        },
+    ];
+
+    await mountView({
+        type: "list",
+        resModel: "check.subject",
+    });
+
+    expect(".o_data_row .o_tag").toHaveText("Unset severity warning");
+});

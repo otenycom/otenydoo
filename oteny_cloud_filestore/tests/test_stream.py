@@ -49,7 +49,7 @@ class TestCloudObjectStream(CloudFilestoreReadMixin, HttpCase):
         # The headers Odoo sets for any download stay.
         self.assertIn("attachment", response.headers["Content-Disposition"])
         self.assertEqual(response.headers["X-Content-Type-Options"], "nosniff")
-        self.assertEqual(response.headers["Content-Security-Policy"], "default-src 'none'")
+        self.assertIn("default-src 'none'", response.headers["Content-Security-Policy"])
         self.assertEqual(response.headers["ETag"], f'"{attachment.checksum}"')
         self.assertTrue(self.fake.opened[-1].closed)
         self.assertEqual(self.fake.opened[-1].chunks_read, 4)

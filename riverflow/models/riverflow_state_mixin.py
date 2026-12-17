@@ -1,9 +1,16 @@
-from odoo import _, fields, models, api
+import ast
+from datetime import timedelta
+import json
+import logging
+
+from odoo import _, api, fields, models
 from odoo.exceptions import UserError
 from odoo.addons.riverflow.models.riverflow_transition_mixin import RiverflowTransitionMixin  # type: ignore
-from datetime import timedelta
-import ast
-import json
+
+from .riverflow_state import DEADLINE_FIELDS
+
+_logger = logging.getLogger(__name__)
+_EXPLICIT_DEADLINE_KEYS = frozenset((*DEADLINE_FIELDS, "deadline"))
 
 
 class RiverflowWorkflowStateMixin(RiverflowTransitionMixin):
@@ -615,3 +622,112 @@ class RiverflowWorkflowStateMixin(RiverflowTransitionMixin):
         refusal and the walk never disagree."""
         self.ensure_one()
         return self._workflow_child_services()._open_services_left(self._child_transitions_signal(transition))
+
+    def _run_state_entry_cascades(
+        self,
+        target_state,
+        *,
+        cancel_children=False,
+        child_transition_signal=None,
+        after_deferred_children=None,
+    ):
+        """Run the post-write cascades for entering ``target_state``.
+
+        Shared by ``riverflow.transition.wizard.action_save`` and
+        ``_enter_state_programmatically`` so interactive transitions and
+        programmatic state entries execute the same cascade sequence:
+
+        1. Optional subtree cancellation (``cancel_children``) before deferred
+           children so a cancelled child never blocks a fresh clone.
+        2. Deferred template children (``_create_deferred_children``).
+        3. Optional ``after_deferred_children(record)`` hook (used by the
+           transition wizard for ``create_related_records`` so wizards see the
+           full child tree before completion cascades run).
+        4. Parent auto-progress (``_check_parent_auto_progress``).
+        5. Child completion/cancellation cascade (``_cascade_done_to_children``).
+        6. Child transition signal walk (``_execute_child_transitions``).
+        """
+        for record in self:
+            if cancel_children and hasattr(record, "_cascade_cancel_to_subtree"):
+                record._cascade_cancel_to_subtree()
+            if hasattr(record, "_create_deferred_children"):
+                record._create_deferred_children(target_state)
+            if after_deferred_children is not None:
+                after_deferred_children(record)
+            if hasattr(record, "_check_parent_auto_progress"):
+                record._check_parent_auto_progress()
+            if hasattr(record, "_cascade_done_to_children"):
+                record._cascade_done_to_children()
+            record._execute_child_transitions(child_transition_signal)
+
+    def _enter_state_programmatically(self, target_state, vals=None, remark=None):
+        """Enter ``target_state`` from Python code without a transition wizard.
+
+        Keeps programmatic state changes consistent with
+        ``riverflow.transition.wizard.action_save``:
+
+        - Respects the bot-claim fence: skips and returns ``False`` when a live
+          bot run holds this record (unless ``riverflow_bot_caller`` is set in
+          context), matching ``_bot_assert_human_transition_allowed`` without
+          raising.
+        - On a state change (``self.state_id != target_state``):
+          - Applies ``target_state._deadline_entry_vals()`` on models with
+            ``use_project_deadline_from`` unless ``vals`` explicitly specifies
+            any deadline field (``use_project_deadline_from``,
+            ``project_deadline``, ``days_relative_to_project``, or
+            ``deadline``).
+          - Writes ``state_id`` plus ``vals`` in one ``write()`` call, logs
+            ``_audit_log_remark("process", _("Transition"), remark)`` when
+            ``remark`` is given, and runs
+            ``_run_state_entry_cascades(target_state)``.
+          - Returns ``True``.
+        - On a same-state update (``self.state_id == target_state``):
+          - Omits ``state_id`` so ``_on_state_changed`` and bot-clock resets do
+            not fire spuriously, leaves ``deadline_on_entry`` unapplied, and
+            skips state-entry cascades.
+          - Returns ``False`` when no other values remain to write (idempotent
+            no-op); otherwise writes ``vals``, logs ``remark`` if given, and
+            returns ``True``.
+        """
+        self.ensure_one()
+        if not target_state:
+            return False
+        target_state.ensure_one()
+
+        if (
+            not self.env.context.get("riverflow_bot_caller")
+            and hasattr(self, "_bot_claim_is_live")
+            and self._bot_claim_is_live()
+        ):
+            _logger.info(
+                "Skipping programmatic state entry to %s on %s(%s): live bot claim active.",
+                target_state.display_name,
+                self._name,
+                self.id,
+            )
+            return False
+
+        write_vals = dict(vals or {})
+        if self.state_id == target_state:
+            write_vals.pop("state_id", None)
+            if not write_vals:
+                return False
+            self.write(write_vals)
+            if remark:
+                self._audit_log_remark("process", _("Transition"), remark)
+            return True
+
+        write_vals["state_id"] = target_state.id
+        if (
+            "use_project_deadline_from" in self._fields
+            and not (_EXPLICIT_DEADLINE_KEYS & write_vals.keys())
+        ):
+            entry_vals = target_state._deadline_entry_vals()
+            if entry_vals:
+                write_vals.update(entry_vals)
+
+        self.write(write_vals)
+        if remark:
+            self._audit_log_remark("process", _("Transition"), remark)
+        self._run_state_entry_cascades(target_state)
+        return True

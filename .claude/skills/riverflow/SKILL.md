@@ -158,8 +158,12 @@ indexed via `_res_model_res_id_idx` and `root_id`). Key rules live in
 - **Service company**: Follows supply order → parent service → subject's
   `company_id` → selected company ([service-company.md](references/service-company.md)).
 - **Service lifecycle helpers**: `_is_started()` checks whether a service left
-  its initial state; deferred children (`create_on_state_id`), auto-progress,
-  `execute_child_transitions`, and incomplete-children warnings.
+  its initial state; `_enter_state_programmatically(target_state, vals=None, remark=None)`
+  and `_run_state_entry_cascades(...)` run shared programmatic state entries
+  (deadline on entry, bot-claim fence, audit remark, deferred children, parent
+  auto-progress, Done/Cancel child cascades, `execute_child_transitions`) with
+  no `flush_recordset()` calls; deferred children (`create_on_state_id`),
+  auto-progress, `execute_child_transitions`, and incomplete-children warnings.
 - **Deadlines & bulk actions**: State-driven deadline on entry, appointment-linked
   day-0 deadlines, weekend shifting (`weekend_deadline_rule`), bulk deadline
   update, Run Transition on many records, and Auto-Add rules.

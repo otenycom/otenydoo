@@ -83,10 +83,9 @@ class TestStepDeadlineWeekday(TransactionCase):
         return service
 
     def test_proposes_the_next_weekday_strictly_after_the_deadline(self):
-        """For a current deadline on each of the seven weekdays, 'friday' and
-        'monday' propose the first such weekday strictly after it. The result does
-        not depend on the day of the click: a day before and a day after the
-        deadline give the same date."""
+        """For a current deadline on each of the seven weekdays (when not overdue),
+        'friday' and 'monday' propose the first such weekday strictly after it,
+        whether clicked early or on the deadline day."""
         friday = self._transition("{'next_deadline_weekday': 'friday'}")
         monday = self._transition("{'next_deadline_weekday': 'monday'}")
         expected = {
@@ -102,7 +101,7 @@ class TestStepDeadlineWeekday(TransactionCase):
         for offset, (next_friday, next_monday) in expected.items():
             deadline = MONDAY + timedelta(days=offset)
             service = self._service(deadline)
-            for click_day in (deadline - timedelta(days=3), deadline + timedelta(days=3)):
+            for click_day in (deadline - timedelta(days=3), deadline):
                 with freeze_time(click_day):
                     for transition, want in ((friday, next_friday), (monday, next_monday)):
                         _action, wizard = self._screen(service, transition)
@@ -114,14 +113,26 @@ class TestStepDeadlineWeekday(TransactionCase):
                         self.assertFalse(wizard.project_deadline_invisible)
                         self.assertEqual(wizard.use_project_deadline_from, "self")
 
+    def test_overdue_deadline_counts_from_today_so_proposal_is_never_in_the_past(self):
+        """Catching up on an overdue recurring service (e.g. deadline Mon 7-Dec
+        clicked on Thu 17-Dec) proposes the upcoming Friday/Monday strictly
+        after today rather than a past date."""
+        friday = self._transition("{'next_deadline_weekday': 'friday'}")
+        monday = self._transition("{'next_deadline_weekday': 'monday'}")
+        overdue = self._service(date(2026, 12, 7))
+        with freeze_time("2026-12-17"):  # Thursday
+            self.assertEqual(self._screen(overdue, friday)[1].project_deadline, date(2026, 12, 18))
+            self.assertEqual(self._screen(overdue, monday)[1].project_deadline, date(2026, 12, 21))
+
     def test_the_issue_examples(self):
         """Mon 26-Oct with 'friday' gives Fri 30-Oct; Fri 30-Oct with 'monday' gives
         Mon 2-Nov; Mon 26-Oct with 'monday' gives Mon 2-Nov."""
         friday = self._transition("{'next_deadline_weekday': 'friday'}")
         monday = self._transition("{'next_deadline_weekday': 'monday'}")
-        self.assertEqual(self._screen(self._service(MONDAY), friday)[1].project_deadline, date(2026, 10, 30))
-        self.assertEqual(self._screen(self._service(date(2026, 10, 30)), monday)[1].project_deadline, date(2026, 11, 2))
-        self.assertEqual(self._screen(self._service(MONDAY), monday)[1].project_deadline, date(2026, 11, 2))
+        with freeze_time("2026-10-26"):
+            self.assertEqual(self._screen(self._service(MONDAY), friday)[1].project_deadline, date(2026, 10, 30))
+            self.assertEqual(self._screen(self._service(date(2026, 10, 30)), monday)[1].project_deadline, date(2026, 11, 2))
+            self.assertEqual(self._screen(self._service(MONDAY), monday)[1].project_deadline, date(2026, 11, 2))
 
     def test_a_service_without_a_deadline_counts_from_today(self):
         monday = self._transition("{'next_deadline_weekday': 'monday'}")
@@ -172,8 +183,9 @@ class TestStepDeadlineWeekday(TransactionCase):
         """The user clears the date on the screen: the key still sets the date."""
         friday = self._transition("{'next_deadline_weekday': 'friday'}")
         service = self._service(MONDAY)
-        action, wizard = self._screen(service, friday, {"project_deadline": False})
-        wizard.with_context(**action["context"]).action_save()
+        with freeze_time("2026-10-26"):
+            action, wizard = self._screen(service, friday, {"project_deadline": False})
+            wizard.with_context(**action["context"]).action_save()
         self.assertEqual(service.project_deadline, date(2026, 10, 30))
 
     def test_a_start_transition_with_a_cleared_date_counts_from_today(self):
@@ -198,11 +210,12 @@ class TestStepDeadlineWeekday(TransactionCase):
         first = self._service(MONDAY)
         second = self._service(date(2026, 10, 28))
         services = first | second
-        action = services.with_context(transition_id=friday.id).prepare_transition_action()
-        wizard = self.env[action["res_model"]].with_context(**action["context"]).create(
-            {"records_to_transition_ids": [(6, 0, services.ids)], "project_deadline": False}
-        )
-        wizard.with_context(**action["context"]).action_save()
+        with freeze_time("2026-10-26"):
+            action = services.with_context(transition_id=friday.id).prepare_transition_action()
+            wizard = self.env[action["res_model"]].with_context(**action["context"]).create(
+                {"records_to_transition_ids": [(6, 0, services.ids)], "project_deadline": False}
+            )
+            wizard.with_context(**action["context"]).action_save()
         self.assertEqual(first.project_deadline, date(2026, 10, 30))
         self.assertEqual(second.project_deadline, date(2026, 10, 30))
 
@@ -269,11 +282,11 @@ class TestStepDeadlineWeekday(TransactionCase):
     def test_the_email_sender_writes_the_proposed_date(self):
         send = self._transition("{'next_deadline_weekday': 'friday', 'keep_service_name': True}", action=self.email_action)
         service = self._service(MONDAY)
-        action = service.with_context(transition_id=send.id).prepare_transition_action()
-        wizard = self.env[action["res_model"]].with_context(**action["context"]).create({})
-        self.assertFalse(wizard.project_deadline_invisible, "the Follow-up deadline field is shown")
-        self.assertEqual(wizard.project_deadline, date(2026, 10, 30))
         with freeze_time("2026-10-27"):
+            action = service.with_context(transition_id=send.id).prepare_transition_action()
+            wizard = self.env[action["res_model"]].with_context(**action["context"]).create({})
+            self.assertFalse(wizard.project_deadline_invisible, "the Follow-up deadline field is shown")
+            self.assertEqual(wizard.project_deadline, date(2026, 10, 30))
             self._email_run(service, send)
         self.assertEqual(service.state_id, self.state_b)
         self.assertEqual(service.project_deadline, date(2026, 10, 30), "not tomorrow")

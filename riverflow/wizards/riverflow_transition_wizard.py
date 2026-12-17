@@ -273,33 +273,12 @@ class TransitionWizard(models.AbstractModel):
                     record.flush_recordset()
                     # After the flush, so the remark has the transaction of the state change.
                     record._audit_log_remark("transition", _("Transition"), transition.name)
-                    # cancel_children: a back step whose work underneath is
-                    # moot (e.g. the application goes back to be corrected).
-                    # Runs before the deferred children, so a cancelled child
-                    # never blocks a fresh one in the same transition.
-                    if self.env.context.get("cancel_children") and hasattr(record, "_cascade_cancel_to_subtree"):
-                        record._cascade_cancel_to_subtree()
-                    # Create deferred template children that match the new state.
-                    # Runs before create_related_records so wizards see the full child tree.
-                    if hasattr(record, "_create_deferred_children"):
-                        record._create_deferred_children(transition.to_state_id)
-                    self.create_related_records(record)
-                    # Check if this record's parent should auto-progress now that
-                    # this child has transitioned (e.g. all sibling tasks done).
-                    if hasattr(record, "_check_parent_auto_progress"):
-                        record._check_parent_auto_progress()
-                    # Cascade Done to children if this record entered a state
-                    # flagged with auto_done_children_on_enter (mirror of the
-                    # parent auto-progress check, opposite direction).
-                    if hasattr(record, "_cascade_done_to_children"):
-                        record._cascade_done_to_children()
-                    # A state that ends the case lets the child services that
-                    # are not started execute their own closing transition
-                    # (Q162); a transition can name the value in its action
-                    # context instead. Runs after the two cascades above, so a
-                    # state that already closes its children keeps doing so.
-                    if hasattr(record, "_execute_child_transitions"):
-                        record._execute_child_transitions(self.env.context.get("execute_child_transitions"))
+                    record._run_state_entry_cascades(
+                        transition.to_state_id,
+                        cancel_children=bool(self.env.context.get("cancel_children")),
+                        child_transition_signal=self.env.context.get("execute_child_transitions"),
+                        after_deferred_children=self.create_related_records,
+                    )
                 else:
                     # Merge write_vals into create_vals
                     create_vals.update(write_vals)
@@ -417,8 +396,10 @@ class TransitionWizard(models.AbstractModel):
 
     def _next_weekday_deadline(self, record):
         """The first weekday named by the context key next_deadline_weekday that
-        falls strictly after the deadline of `record`. A record without a
-        deadline, or no record (a start transition), counts from today."""
+        falls strictly after ``max(record.project_deadline, today)``. Counting
+        from today when the current deadline is in the past ensures catching up
+        on an overdue recurring service always proposes an upcoming date, while
+        an early click still advances from the future deadline."""
         name = self.env.context.get("next_deadline_weekday")
         if name not in WEEKDAYS:
             raise UserError(
@@ -427,9 +408,9 @@ class TransitionWizard(models.AbstractModel):
                     name,
                 )
             )
-        current = (record.project_deadline if record and "project_deadline" in record._fields else False) or (
-            fields.Date.today()
-        )
+        today = fields.Date.context_today(self)
+        deadline = record.project_deadline if record and "project_deadline" in record._fields else False
+        current = max(deadline, today) if deadline else today
         return current + timedelta(days=(WEEKDAYS.index(name) - current.weekday() - 1) % 7 + 1)
 
     def _is_to_end_state(self):

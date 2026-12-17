@@ -41,9 +41,10 @@ holiday, a closed office). On Save the service gets the date on the screen. The 
 change the deadline on the service at any time.
 
 - **The next given weekday.** The screen proposes the first such weekday strictly after the
-  service's current deadline, never counted from today. A week finished early or late still moves
-  one period on. A period finished weeks late gets a proposal in the past; the user changes it by
-  hand, because the user keeps the service up to date.
+  later of the service's current deadline and today (`max(project_deadline, today)`). A week
+  finished early still moves one period on (for example, finishing on Friday moves a Monday
+  deadline to the following Monday), while catching up on an overdue period always proposes an
+  upcoming weekday — never a date in the past.
 - **Ask.** The screen shows the deadline field empty and required, with no proposal. Use it for a
   Back after a mis-click: no rule knows the right date then.
 
@@ -56,8 +57,8 @@ migration) makes it.
 ## Worked example
 
 Radar's **Collect Work Permits at AB** (`crewradar_cuneus_sign`), the weekly round of Cuneus HR at
-the Ausländerbehörde: Send Pickup Request proposes the Friday, Upload Permits and Nothing to
-Upload propose the next Monday, Back asks. HR manual: radar
+the Ausländerbehörde: **Send Pickup Request** proposes the upcoming Friday, **Pickup Done** and
+**Skip This Week** propose the upcoming Monday, and **Back** asks. HR manual: radar
 `crewradar-cuneus/references/collect-work-permits-at-ab.md`; technical reference: radar
 `crewradar-cuneus/references/weekly-work-permit-request.md`.
 
@@ -118,18 +119,21 @@ Two bare keys in the transition's `action_context`, both in `STEP_DEADLINE_KEYS`
 | `ask_deadline` (`True`) | Shows the field empty, with `project_deadline_required = True`. | Writes the screen date as above; an empty date raises "Enter the deadline for this transition." |
 
 `_next_weekday_deadline(record)` (`wizards/riverflow_transition_wizard.py`):
-`current + ((WEEKDAYS.index(name) - current.weekday() - 1) % 7 + 1)` days, where `current` is the
-stored `project_deadline` of the record (not the effective `deadline`), or today when the record
-has none or there is no record (a start transition). The result is 1 to 7 days after `current`.
-An unknown name raises a UserError that names the key.
+`base + ((WEEKDAYS.index(name) - base.weekday() - 1) % 7 + 1)` days, where `base` is
+`max(record.project_deadline, fields.Date.context_today(self))` when the record has a stored
+`project_deadline`, or today when the record has none or there is no record (a start transition).
+The result is always 1 to 7 days strictly after `base` — never in the past when catching up on an
+overdue service, and still advancing one period forward when finished early. An unknown name raises
+a `UserError` that names the key.
 
-| Current deadline | Key | Proposed |
+| Current deadline (today = Thu 29-Oct-2026 unless noted) | Key | Proposed |
 |---|---|---|
-| Mon 26-Oct-2026 | `'friday'` | Fri 30-Oct |
-| Tue 27-Oct (moved by hand) | `'friday'` | Fri 30-Oct |
-| Fri 30-Oct | `'monday'` | Mon 2-Nov |
-| Mon 26-Oct (clicked on Fri 23-Oct, early) | `'monday'` | Mon 2-Nov |
-| Fri 30-Oct | `'friday'` | Fri 6-Nov |
+| Mon 26-Oct-2026 (overdue on Thu 29-Oct) | `'friday'` | Fri 30-Oct (upcoming Friday, from today) |
+| Mon 26-Oct-2026 (on Mon 26-Oct) | `'friday'` | Fri 30-Oct |
+| Tue 27-Oct (on Tue 27-Oct) | `'friday'` | Fri 30-Oct |
+| Fri 30-Oct (on Fri 30-Oct) | `'monday'` | Mon 2-Nov |
+| Mon 26-Oct (clicked early on Fri 23-Oct) | `'monday'` | Mon 2-Nov (from deadline > today) |
+| Fri 30-Oct (on Fri 30-Oct) | `'friday'` | Fri 6-Nov |
 | none (start transition on Wed 28-Oct) | `'monday'` | Mon 2-Nov |
 | any | `ask_deadline` | none: the user enters it |
 
@@ -142,8 +146,7 @@ screen shows.
 
 **A screen that inherits `riverflow.service.wizard`** gets the proposal through
 `super().default_get_using_records()`. It must not hide the deadline field when the key is set,
-and must not write `project_deadline` after `super().action_save()` (radar's
-`cuneus.weekly.bulk.upload.wizard` is the example).
+and must not write `project_deadline` after `super().action_save()`.
 
 ### Key files
 
@@ -164,11 +167,11 @@ and must not write `project_deadline` after `super().action_save()` (radar's
 - `riverflow/tests/test_recurring_services.py` (tag `test_recurring_services`, 6 tests): the flag's
   default, the start screen with and without `recurring_only` (transitions and templates), the
   domain of Recurring Services, the context of New Recurring Service, the menu structure.
-- `riverflow/tests/test_step_deadline_weekday.py` (tag `test_step_deadline_weekday`, 17 tests):
-  every weekday of the deadline with `'friday'` and `'monday'`, clicked before and after it; no
+- `riverflow/tests/test_step_deadline_weekday.py` (tag `test_step_deadline_weekday`):
+  every weekday of the deadline with `'friday'` and `'monday'`, clicked before and after it;
+  overdue deadline counting from today so the proposal is never in the past; no
   deadline counts from today; two weeks in a row; a typed date wins; the target state does not
   overwrite; a cleared date, on a start transition and per record of a bulk transition;
   `followup_in_days` unchanged; `ask_deadline` empty, required, refused when empty; the e-mail
   sender with each key and without.
-- The worked example: radar `crewradar_cuneus_sign/tests/test_weekly_permit_workflow.py` and
-  `test_weekly_bulk_upload_driver.py`.
+- The worked example: radar `crewradar_cuneus_sign/tests/test_weekly_permit_workflow.py`.

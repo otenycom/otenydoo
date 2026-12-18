@@ -82,6 +82,20 @@ agent rules).
   them in its `end-migrate.py` (after the registry is loaded; odoo-development
   `migrations.md`), so a deploy and a restore show the current texts at once.
   Radar example: crewradar_creds `migrations/19.0.2.305/end-migrate.py`.
+- **A release that retires a `check_type` selection value must unlink its rows
+  explicitly in a migration.** Removing a value from both `selection_add` and
+  `ondelete` in the same upgrade never runs `ondelete="cascade"`: Odoo's
+  `ir.model.fields.selection._process_ondelete()` looks up
+  `(field.ondelete or {}).get(selection.value)` on the newly loaded Python class,
+  gets `None`, and deletes only the selection metadata row while leaving existing
+  `riverflow_check_result` rows behind. Because every `_sync_check_results`
+  caller filters `check_type` by an explicit allowlist of current types, those
+  orphaned rows stay on records permanently. In `end-migrate.py` (or
+  `post-migrate.py`), find remaining rows by SQL and unlink them through the ORM
+  with `active_test=False` so stored dependents recompute:
+  `env["riverflow.check.result"].with_context(active_test=False).browse(ids).unlink()`.
+  (Radar incident, 18-Dec-2026: 75 `site_rijnvaart_*` rows survived `19.0.7.1`
+  until `crewradar_cuneus_sign` `19.0.10.5`.)
 
 ### Tombstones: Retire Instead of Delete in a Compute (19.0.1.1299)
 

@@ -229,7 +229,7 @@ Odoo runs migration scripts at specific points during module upgrade:
 | Script | Runs When | Use For |
 |--------|-----------|---------|
 | `pre-migrate.py` | Before model changes are applied | Cleaning up stale data, deleting views with removed fields |
-| `post-migrate.py` | After model changes and XML data loaded | Data transformations, creating new records, recomputing fields |
+| `post-migrate.py` | After model changes and XML data loaded | Data updates, recomputes, unlinking removed `selection_add` rows (`ondelete` skips removed keys; see `riverflow` `check-results-and-tombstones.md`) |
 
 ### Migration Script Location
 

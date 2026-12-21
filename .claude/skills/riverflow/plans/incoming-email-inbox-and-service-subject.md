@@ -10,7 +10,8 @@ Users want to forward an email or send a scanned paper letter (from the office s
 
 - link the service to the right subject record (for example an employee, a ship, or a log entry);
 - reply from the service chatter (`Send Email`) so the team sees the full conversation and later replies land on the same thread;
-- reuse the email attachments (for example to file a scanned document as a credential, or let Wilma classify the attachment in a later phase).
+- reuse the email attachments (for example to file a scanned document as a credential, or let Wilma classify the attachment in a later phase);
+- build a lightweight **Employee Personnel File** (Fred & Ries, 21-Dec-2026, `BC 10608431795`): forward incoming HR correspondence (such as an employee complaint sent to `hr@...`) into Odoo as a service linked to that employee and tag it with coarse personnel-file tags (`riverflow.service.tag`).
 
 ## Why a dedicated `mail.alias` instead of `catchall@`
 

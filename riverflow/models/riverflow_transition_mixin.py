@@ -40,12 +40,19 @@ class RiverflowTransitionMixin(models.AbstractModel):
             raise UserError(_("No transition selected."))
 
         isWizard = self._transient
+        bulk_t_ids = self.env.context.get("riverflow_bulk_transition_ids")
         if not isWizard:  # start transition selection wizard has no state_id
-            current_state = self.state_id
-            expected_state = transition.from_state_id
+            if bulk_t_ids:
+                bulk_transitions = self.env["riverflow.transition"].browse(bulk_t_ids).exists()
+                allowed_from_ids = set(bulk_transitions.mapped("from_state_id").ids)
+                if not (set(self.mapped("state_id").ids) <= allowed_from_ids):
+                    raise UserError(_("Another user just updated this record. Please refresh and try again."))
+            else:
+                current_state = self.state_id
+                expected_state = transition.from_state_id
 
-            if expected_state and current_state != expected_state:
-                raise UserError(_("Another user just updated this record. Please refresh and try again."))
+                if expected_state and current_state != expected_state:
+                    raise UserError(_("Another user just updated this record. Please refresh and try again."))
 
             # Refuse at the BUTTON, not after the user has filled the wizard in, when a bot is
             # mid-run on this record (the wizard's own action_save re-checks — a run can start
@@ -56,6 +63,8 @@ class RiverflowTransitionMixin(models.AbstractModel):
 
         action_context = self._prepare_action_context(transition)
         action_context["transition_id"] = transition.id
+        if bulk_t_ids:
+            action_context["riverflow_bulk_transition_ids"] = list(bulk_t_ids)
         effects = list(action_context.keys())
         if self.env.context.get("riverflow_bot_caller"):
             action_context["riverflow_bot_caller"] = True

@@ -75,6 +75,34 @@ class CaptionCredential extends models.Model {
                 ],
             },
         },
+        {
+            id: 2,
+            name: "Adelaide - Certificaat van Onderzoek",
+            service_id: false,
+            service_state_id: false,
+            service_statusbar_json: {
+                caption: "Collect Certificaat van Onderzoek",
+                states: [
+                    { value: 0, label: "No Service", isFolded: false, isSelected: true },
+                    { value: 1, label: "Not Started", isFolded: false, isSelected: false },
+                    { value: 2, label: "To Review", isFolded: false, isSelected: false },
+                ],
+            },
+            service_buttons_json: {
+                layout: "form_header",
+                res_model: "caption.credential",
+                res_id: 2,
+                buttons: [
+                    {
+                        index: 0,
+                        caption: "Send Request",
+                        action: "action_button_click",
+                        primary: true,
+                        context: {},
+                    },
+                ],
+            },
+        },
     ];
 }
 
@@ -131,4 +159,18 @@ test("no caption without the caption_field option", async () => {
         arch: ARCH.replace(", 'caption_field': 'service_id'", ""),
     });
     expect(CAPTION).toHaveCount(0);
+});
+
+test.tags("desktop");
+test("plain-text caption from statusbar JSON stands above states when no linked record exists", async () => {
+    await mountView({ type: "form", resModel: "caption.credential", resId: 2, arch: ARCH });
+    await animationFrame();
+
+    expect(CAPTION).toHaveText("Collect Certificaat van Onderzoek");
+    expect(`span.o_riverflow_statusbar_caption`).toHaveCount(1);
+    expect(".o_arrow_button_current").toHaveText("No Service");
+    expect(queryRect(CAPTION).bottom).toBeLessThan(queryRect(".o_statusbar_status").top + 1);
+    expect(queryRect(".riverflow_header_buttons").bottom).toBe(
+        queryRect(".o_statusbar_status").bottom
+    );
 });

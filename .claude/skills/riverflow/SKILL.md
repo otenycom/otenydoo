@@ -166,7 +166,20 @@ indexed via `_res_model_res_id_idx` and `root_id`). Key rules live in
   auto-progress, `execute_child_transitions`, and incomplete-children warnings.
 - **Deadlines & bulk actions**: State-driven deadline on entry, appointment-linked
   day-0 deadlines, weekend shifting (`weekend_deadline_rule`), bulk deadline
-  update, Run Transition on many records, and Auto-Add rules.
+  update, Run Transition on many records (grouping `allow_bulk=True` transitions
+  across multiple `from_state_id` values by `(workflow_id, name, action_id)` and
+  accepting optional `deferred_specs` to stage drafts atomically at bulk
+  `action_save()`), and Auto-Add rules.
+- **Staged draft services (`is_draft`)**: `riverflow.service.is_draft` (`Boolean`,
+  indexed, `copy=False`, created with `active=False, is_draft=True` via
+  `_stage_draft_service_from_template()`) lets callers open a real transition
+  wizard for a service that does not exist yet without creating a live service
+  if the user clicks **Cancel**. `_oteny_audit_ignore_record()` silences
+  `oteny_audit` while `is_draft=True`; `riverflow.transition.wizard.action_save()`
+  activates staged drafts (`active=True, is_draft=False`, creating missing
+  `riverflow.state.record` rows with `clean_context`) atomically with the
+  transition save so the final live service is audited cleanly; a daily cron
+  unlinks unactivated drafts older than 24 hours.
 - **Built-in workflows**: Task (`workflow_service_task`), Send Email
   (`workflow_service_send_email`), Send Notification
   (`workflow_service_send_notification`), Review, and Recurring workflows

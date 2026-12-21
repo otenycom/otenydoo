@@ -7,6 +7,9 @@
             t-att-title="captionRecord.display_name"
             t-on-click.prevent="openCaptionRecord"
             t-esc="captionRecord.display_name"/>
+        <span t-elif="captionText" class="o_riverflow_statusbar_caption text-muted text-truncate"
+            t-att-title="captionText"
+            t-esc="captionText"/>
         <t t-call="web.StatusBarField"/>
     </t>
 </templates>

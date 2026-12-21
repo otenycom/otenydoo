@@ -45,6 +45,15 @@ export class RiverflowStatusBar extends StatusBarField {
         return this.props.captionField && this.props.record.data[this.props.captionField];
     }
 
+    /**
+     * Optional plain-text caption from statusbar JSON (e.g. a service template
+     * name before a service record exists, where no record can be opened yet).
+     */
+    get captionText() {
+        const json = this.props.record.data[this.props.statusbarJsonField || "state_id_statusbar_json"];
+        return (json && json["caption"]) || "";
+    }
+
     /** Open the linked record, as a click on a read-only Many2one does (many2one.js). */
     async openCaptionRecord() {
         const action = await this.orm.call(

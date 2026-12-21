@@ -73,6 +73,19 @@ class TransitionWizard(models.AbstractModel):
     next_transition_name = fields.Char(related="next_transition_id.name")
     run_next_transition = fields.Boolean(string="Then", default=True)
 
+    def _resolve_bulk_transition_by_state(self, primary_transition):
+        """Return ``{from_state_id: transition}`` covering single-transition and
+        multi-from_state bulk transition contexts."""
+        bulk_ids = self.env.context.get("riverflow_bulk_transition_ids")
+        if bulk_ids:
+            transitions = self.env["riverflow.transition"].browse(bulk_ids).exists()
+            if primary_transition and primary_transition not in transitions:
+                transitions |= primary_transition
+            return {t.from_state_id.id: t for t in transitions if t.from_state_id}
+        if primary_transition and primary_transition.from_state_id:
+            return {primary_transition.from_state_id.id: primary_transition}
+        return {}
+
     def _save_check(self):
         """A transition with ``refuse_with_open_services`` refuses while services
         below a record are still open (radar pipeline applicants plan, decision
@@ -94,12 +107,14 @@ class TransitionWizard(models.AbstractModel):
                     "message": skipped.get("message") or "",
                 }
             )
-        if not transition.refuse_with_open_services:
-            return findings
+        transition_by_state = self._resolve_bulk_transition_by_state(transition)
         for record in self.records_to_transition_ids:
+            rec_transition = transition_by_state.get(record.state_id.id) or transition
+            if not rec_transition.refuse_with_open_services:
+                continue
             if not hasattr(record, "_open_services_left_by"):
                 continue
-            open_services = record._open_services_left_by(transition)
+            open_services = record._open_services_left_by(rec_transition)
             if open_services:
                 findings.append(
                     {
@@ -136,7 +151,9 @@ class TransitionWizard(models.AbstractModel):
         if self.env.context.get("active_model") == self._workflow_model:
             records_to_transition_ids = self.env.context.get("active_ids")
         if records_to_transition_ids:
-            records_to_transition = records_to_transition.browse(records_to_transition_ids)
+            records_to_transition = records_to_transition.with_context(active_test=False).browse(
+                records_to_transition_ids
+            )
 
         if records_to_transition.ids:
             defaultValues["records_to_transition_ids"] = records_to_transition.ids
@@ -197,12 +214,15 @@ class TransitionWizard(models.AbstractModel):
             # Collect the property values that need to be updated and pass
             # them in one go write(), so that the validations @api.constrains
             # get triggered on a record with all the new property values
-            expected_state = transition.from_state_id
+            transition_by_state = wizard._resolve_bulk_transition_by_state(transition)
             for record in recordsToTransition:
                 current_state = record.state_id
-
-                if expected_state and current_state != expected_state:
-                    raise UserError(_("Another user just updated this record. Please refresh and try again."))
+                if createNewRecord or not transition.from_state_id:
+                    rec_transition = transition
+                else:
+                    rec_transition = transition_by_state.get(current_state.id)
+                    if not rec_transition:
+                        raise UserError(_("Another user just updated this record. Please refresh and try again."))
 
                 # The bot fence. A person may not move a record under a live
                 # claim. bot_claim and a flagged bot open/OK reach this method
@@ -210,9 +230,18 @@ class TransitionWizard(models.AbstractModel):
                 # button, because a run can start while the wizard sits open.
                 # hasattr: the wizard also drives pre-bot-layer models.
                 if hasattr(record, "_bot_assert_human_transition_allowed"):
-                    record._bot_assert_human_transition_allowed(transition)
+                    record._bot_assert_human_transition_allowed(rec_transition)
 
-                write_vals = {"state_id": transition.to_state_id.id}
+                was_draft = bool(
+                    not createNewRecord and "is_draft" in record._fields and record.is_draft
+                )
+                if was_draft and hasattr(record, "_check_draft_can_activate"):
+                    record._check_draft_can_activate()
+
+                write_vals = {"state_id": rec_transition.to_state_id.id}
+                if was_draft:
+                    write_vals["active"] = True
+                    write_vals["is_draft"] = False
                 self.update_write_values(record, write_vals)
 
                 # Deadline overrides from transition action_context:
@@ -263,18 +292,31 @@ class TransitionWizard(models.AbstractModel):
                 else:
                     # No deadline key on the step: the target state's setting
                     # applies (release R5c), unless the user chose a deadline
-                    # on the step screen.
-                    self._apply_state_deadline_setting(record, transition.to_state_id, write_vals)
+                    # on the step screen. For a staged draft self-looping in a
+                    # non-end state without deadline_on_entry, the staged +14d
+                    # self deadline stays intact.
+                    self._apply_state_deadline_setting(record, rec_transition.to_state_id, write_vals)
 
                 if not createNewRecord:
                     record.write(write_vals)
+                    if was_draft:
+                        draft_children = record.env[record._name]
+                        if "child_ids" in record._fields:
+                            draft_children = record.with_context(active_test=False).child_ids.filtered(
+                                lambda c: c.is_draft and not c.active
+                            )
+                            if draft_children:
+                                draft_children.write({"active": True, "is_draft": False})
+                        activated = record | draft_children
+                        if hasattr(activated, "_compute_state_record_id"):
+                            activated._compute_state_record_id()
                     # Flush stored computes that depend on state_id (e.g. auto_add_trigger)
                     # so side-effects like auto-add services run before create_related_records.
                     record.flush_recordset()
                     # After the flush, so the remark has the transaction of the state change.
-                    record._audit_log_remark("transition", _("Transition"), transition.name)
+                    record._audit_log_remark("transition", _("Transition"), rec_transition.name)
                     record._run_state_entry_cascades(
-                        transition.to_state_id,
+                        rec_transition.to_state_id,
                         cancel_children=bool(self.env.context.get("cancel_children")),
                         child_transition_signal=self.env.context.get("execute_child_transitions"),
                         after_deferred_children=self.create_related_records,
@@ -294,7 +336,7 @@ class TransitionWizard(models.AbstractModel):
                     action["res_id"] = new_record.id
                     # Flush stored computes that depend on state_id (e.g. auto_add_trigger)
                     new_record.flush_recordset()
-                    new_record._audit_log_remark("transition", _("Transition"), transition.name)
+                    new_record._audit_log_remark("transition", _("Transition"), rec_transition.name)
                     self.create_related_records(new_record)
 
         return self._next_transition_action() or self._bulk_result_action() or action
@@ -318,7 +360,11 @@ class TransitionWizard(models.AbstractModel):
             # The web client passes this screen's context keys on to the returned
             # action; clear the bulk keys, so the next screen opened from the list
             # shows no stale warnings.
-            "context": {"riverflow_bulk": False, "riverflow_bulk_skipped": []},
+            "context": {
+                "riverflow_bulk": False,
+                "riverflow_bulk_skipped": [],
+                "riverflow_bulk_transition_ids": [],
+            },
         }
 
     def _next_transition_action(self):

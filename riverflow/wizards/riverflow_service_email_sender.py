@@ -369,8 +369,19 @@ class RiverflowServiceEmailSenderWizard(models.TransientModel):
         subject_source = self.subject or self.mail_template_id.subject
         body_source = self.body or self.mail_template_id.body_html
 
+        subject_renderer = (
+            self.sudo()
+            if self.mail_template_id and subject_source == self.mail_template_id.subject
+            else self
+        )
+        body_renderer = (
+            self.sudo()
+            if self.mail_template_id and body_source == self.mail_template_id.body_html
+            else self
+        )
+
         subject_rendered = (
-            self._render_template(
+            subject_renderer._render_template(
                 subject_source,
                 "riverflow.service",
                 [service.id],
@@ -381,7 +392,7 @@ class RiverflowServiceEmailSenderWizard(models.TransientModel):
             else ""
         )
         body_rendered = (
-            self._render_template(
+            body_renderer._render_template(
                 body_source,
                 "riverflow.service",
                 [service.id],
@@ -465,7 +476,7 @@ class RiverflowServiceEmailSenderWizard(models.TransientModel):
 
         service_id = service.id.origin if isinstance(service.id, api.NewId) else service.id
 
-        partner_ids_map = self.mail_template_id._generate_template_recipients(
+        partner_ids_map = self.mail_template_id.sudo()._generate_template_recipients(
             res_ids=[service_id],
             render_fields=["partner_to", "email_cc", "email_to"],
             find_or_create_partners=True,

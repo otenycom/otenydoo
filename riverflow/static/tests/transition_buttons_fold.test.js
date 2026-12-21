@@ -145,3 +145,14 @@ test("a single button that does not fit folds too", async () => {
     await animationFrame();
     expect(isFolded()).toBe(true);
 });
+
+test.tags("desktop");
+test("header buttons keep overflow visible so focus rings are not clipped", async () => {
+    await resize({ width: 1200 });
+    await mountView({ type: "form", resModel: "fold.crewman", resId: 1, arch: ARCH });
+    await animationFrame();
+    expect(isFolded()).toBe(false);
+    const style = getComputedStyle(queryOne(BUTTONS));
+    expect(style.overflowX).toBe("visible");
+    expect(style.overflowY).toBe("visible");
+});

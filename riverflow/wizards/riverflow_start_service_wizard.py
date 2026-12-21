@@ -120,7 +120,7 @@ class ServiceNewWizard(models.TransientModel):
 
         allowed = self.env["riverflow.transition"]
         for transition in transitions:
-            allowed_models = transition.allowed_subject_model_ids
+            allowed_models = transition.sudo().allowed_subject_model_ids
             if allowed_models:
                 if not res_model or res_model not in allowed_models.mapped("model"):
                     continue

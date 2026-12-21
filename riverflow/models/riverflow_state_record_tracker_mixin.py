@@ -1,4 +1,5 @@
 from odoo import _, fields, models, api
+from odoo.tools.misc import clean_context
 from odoo.addons.riverflow.models.riverflow_transition_mixin import RiverflowTransitionMixin  # type: ignore
 import logging
 
@@ -166,7 +167,11 @@ class RiverflowWorkflowStateRecordTrackerMixin(models.AbstractModel):
                 }
                 state_record_vals.append(vals)
         if len(state_record_vals) > 0:
-            return self.env["riverflow.state.record"].create(state_record_vals)
+            return (
+                self.env["riverflow.state.record"]
+                .with_context(clean_context(self.env.context))
+                .create(state_record_vals)
+            )
         return self.env["riverflow.state.record"]
 
     @api.model

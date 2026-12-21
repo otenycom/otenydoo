@@ -1,6 +1,6 @@
 {
     "name": "Riverflow",
-    "version": "19.0.2.37",
+    "version": "19.0.2.38",
     "depends": ["base", "mail", "oteny_shortcut", "oteny_bot"],
     "author": "Vriend Studio",
     "category": "Workflow",
@@ -52,6 +52,7 @@
         "data/riverflow_train_ticket_workflow.xml",
         "data/ir_config_parameter_data.xml",
         "data/riverflow_bot_cron.xml",
+        "data/riverflow_draft_cleanup_cron.xml",
     ],
     "assets": {
         # Before owl.js, which captures requestAnimationFrame when it loads: on a

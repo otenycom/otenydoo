@@ -266,6 +266,31 @@ class Service(models.Model):
         tracking=True,
     )
 
+    is_draft = fields.Boolean(
+        string="Draft",
+        default=False,
+        copy=False,
+        index="btree_not_null",
+        help=(
+            "A service staged quietly in the background while a transition wizard "
+            "is open on a missing credential or virtual row. Drafts stay archived "
+            "(active=False) and invisible in Radar, lists, and audit logs until the "
+            "user saves the wizard; if the user cancels or closes the tab, the draft "
+            "is never activated and is removed automatically after 24 hours — analogous "
+            "to an unsent email draft."
+        ),
+    )
+
+    def _oteny_audit_ignore_record(self, record=None):
+        """Skip audit logging for staged draft services (is_draft=True).
+
+        Silences create, wizard-open preview writes, and 24h cleanup unlink
+        while patched_flush audits the real activation write in action_save()
+        once is_draft is False.
+        """
+        target = record if record is not None else self
+        return bool(target.is_draft)
+
     is_open = fields.Boolean(
         "Open",
         compute="_compute_is_open",
@@ -1532,7 +1557,7 @@ class Service(models.Model):
             return False
         if template_service.standalone_only and (is_child_add or res_model):
             return False
-        allowed_models = template_service.allowed_subject_model_ids
+        allowed_models = template_service.sudo().allowed_subject_model_ids
         # A child whose template derives its own subject via a custom
         # subject_from mode (e.g. crewradar's "most_fitting_log_entry" picks a
         # log entry off the parent's employee) does not take the parent's
@@ -1562,7 +1587,7 @@ class Service(models.Model):
             not template_service.can_be_root_service
             or not template_service.can_be_child_service
             or template_service.standalone_only
-            or template_service.allowed_subject_model_ids
+            or template_service.sudo().allowed_subject_model_ids
         )
         if not has_rules:
             return
@@ -1598,7 +1623,7 @@ class Service(models.Model):
                         template_service.name,
                     )
                 )
-            allowed_models = template_service.allowed_subject_model_ids
+            allowed_models = template_service.sudo().allowed_subject_model_ids
             if allowed_models:
                 allowed_names = ", ".join(allowed_models.mapped("name"))
                 if not res_model:
@@ -1690,6 +1715,17 @@ class Service(models.Model):
             vals["parent_id"] = parent_id
 
         vals.update(self._get_template_clone_vals(template_service))
+
+        if self.env.context.get("riverflow_stage_draft"):
+            vals["active"] = False
+            vals["is_draft"] = True
+            if not parent_id:
+                vals["use_project_deadline_from"] = "self"
+                vals["project_deadline"] = deadline or (fields.Date.today() + timedelta(days=14))
+                vals["days_relative_to_project"] = 0
+                if not vals.get("auto_add_context_ref"):
+                    vals["auto_add_context_ref"] = "initial"
+
         return vals
 
     @api.model
@@ -2201,6 +2237,88 @@ class Service(models.Model):
         return created_roots
 
     @api.model
+    def _stage_draft_services_from_templates_batch(self, specs):
+        """Stage archived draft services (active=False, is_draft=True) from
+        templates in one batch so a transition wizard can open without creating
+        visible services or audit rows if the user cancels.
+
+        Args:
+            specs: list of ``(template_service_id, ctx_dict, deadline_or_False)``
+        """
+        if not specs:
+            return self.env["riverflow.service"]
+        default_deadline = fields.Date.today() + timedelta(days=14)
+        normalized = []
+        for template_id, ctx_dict, deadline in specs:
+            ctx = dict(ctx_dict or {})
+            ctx.setdefault("default_auto_add_context_ref", "initial")
+            ctx["riverflow_stage_draft"] = True
+            ctx["credential_service_by_radar"] = True
+            ctx["mail_create_nosubscribe"] = True
+            ctx["mail_auto_subscribe_no_notify"] = True
+            normalized.append((template_id, ctx, deadline or default_deadline))
+        return self.with_context(
+            active_test=False,
+            riverflow_stage_draft=True,
+            credential_service_by_radar=True,
+            mail_create_nosubscribe=True,
+            mail_auto_subscribe_no_notify=True,
+        )._create_services_from_templates_batch(normalized)
+
+    @api.model
+    def _stage_draft_service_from_template(self, template_service_id, extra_ctx=None, project_deadline=False):
+        """Stage one archived draft service from ``template_service_id``."""
+        return self._stage_draft_services_from_templates_batch(
+            [(template_service_id, extra_ctx or {}, project_deadline)]
+        )
+
+    def _check_draft_can_activate(self):
+        """Guard before activating a staged draft service in ``action_save()``.
+
+        Base checks ``workflow_id.enforce_single_open`` by
+        ``(workflow_id, res_model, res_id)``. Higher layers extend for
+        workflow-group invariants. Raises UserError on concurrent creation.
+        """
+        self.ensure_one()
+        if (
+            self.workflow_id.enforce_single_open
+            and self.res_model
+            and self.res_id
+            and not self.parent_id
+        ):
+            conflict = self.search(
+                [
+                    ("workflow_id", "=", self.workflow_id.id),
+                    ("res_model", "=", self.res_model),
+                    ("res_id", "=", self.res_id),
+                    ("is_open", "=", True),
+                    ("id", "!=", self.id),
+                ],
+                limit=1,
+            )
+            if conflict:
+                raise UserError(
+                    _("Another user already started this service. Please refresh and continue that service.")
+                )
+
+    @api.model
+    def _cron_cleanup_stale_draft_services(self, hours=24):
+        """Unlink abandoned staged draft services older than ``hours`` hours."""
+        cutoff = fields.Datetime.now() - timedelta(hours=hours)
+        stale = self.with_context(active_test=False).search(
+            [
+                ("is_draft", "=", True),
+                ("active", "=", False),
+                ("create_date", "<", cutoff),
+            ]
+        )
+        count = len(stale)
+        if stale:
+            stale.with_context(active_test=False, bypass_user_unlink_check=True).unlink()
+            _logger.info("Cleaned up %d abandoned staged draft service(s)", count)
+        return count
+
+    @api.model
     def _create_services_from_template(self, template_service_id, project_deadline=False):
         """Create a new service from a template, including all child services recursively.
 
@@ -2559,8 +2677,8 @@ class Service(models.Model):
 
     @api.model
     def _add_state_record(self, record):
-        """We don't want template services in the Radar screen"""
-        return not record.is_root_a_template
+        """We don't want template or staged draft services in the Radar screen"""
+        return not record.is_root_a_template and not record.is_draft
 
     @api.depends(
         "workflow_id.is_supply_order",

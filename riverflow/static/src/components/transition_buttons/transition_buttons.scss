@@ -14,12 +14,13 @@
 
 // Form header: the buttons stay on one line, and the group is as wide as they are,
 // so that its scrollWidth is the width they need (adjustHeaderButtons folds them
-// into the dropdown when it is too much).
+// into the dropdown when it is too much). Keep overflow visible so Bootstrap's
+// focus-visible ring renders evenly on all four sides instead of clipping three
+// sides and leaving a strip protruding between buttons.
 .riverflow_header_buttons {
     display: inline-block;
     vertical-align: top;
     max-width: 100%;
-    overflow: hidden;
     white-space: nowrap;
 }
 

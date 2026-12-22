@@ -54,6 +54,13 @@ class RiverflowWorkflowState(models.Model):
         index=True,
         help="True for the starting state(s) with the lowest sequence among active states of this workflow.",
     )
+    is_info_state = fields.Boolean(
+        string="Info-Only State",
+        compute="_compute_is_info_state",
+        store=True,
+        index=True,
+        help="True for non-end active states that have no active outgoing transitions (informational states).",
+    )
     is_end_state = fields.Boolean(
         "End State",
         default=False,
@@ -389,6 +396,16 @@ class RiverflowWorkflowState(models.Model):
             min_seq = min_seq_by_workflow.get(state.workflow_id.id)
             state.is_initial_state = bool(
                 state.active and min_seq is not None and state.sequence == min_seq
+            )
+
+    @api.depends("active", "is_end_state", "from_transition_ids", "from_transition_ids.active")
+    def _compute_is_info_state(self):
+        # Read transitions with active_test=False on the whole batch so ambient
+        # active_test cannot skew the result and transitions prefetch in one query.
+        for state in self.with_context(active_test=False):
+            has_active_outgoing = any(t.active for t in state.from_transition_ids)
+            state.is_info_state = bool(
+                state.active and not state.is_end_state and not has_active_outgoing
             )
 
     @api.depends("name", "workflow_id.name")

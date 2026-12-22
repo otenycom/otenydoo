@@ -1,6 +1,6 @@
 {
     "name": "Riverflow",
-    "version": "19.0.2.41",
+    "version": "19.0.2.42",
     "depends": ["base", "mail", "oteny_shortcut", "oteny_bot"],
     "author": "Vriend Studio",
     "category": "Workflow",
@@ -68,6 +68,7 @@
                 "riverflow/static/src/components/timeline/timeline_scale_selector.dark.scss",
             ),
             "riverflow/static/src/patch/**/*",
+            "riverflow/static/src/search/search_bar_patch.js",
             "riverflow/static/src/riverflow_force_xl.js",
             "riverflow/static/src/scss/bg-decorations.scss",
             "riverflow/static/src/scss/form_fields.scss",

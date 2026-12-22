@@ -1,20 +1,23 @@
 ---
 title: "Riverflow — Service State Filtering"
-description: "Layer 0 primitives for filtering owner records by related service states: riverflow.state.is_initial_state and riverflow.service.state.filter.mixin with virtual state mapping for owners without a service yet."
+description: "Layer 0 primitives for filtering owner records by related service states: is_initial_state, is_info_state, riverflow.team.short_name, SearchBar many2many state autocomplete, and riverflow.service.state.filter.mixin."
 ---
 
 # Riverflow — Service State Filtering
 
-Layer 0 primitives for filtering any owner model by the states of its related Riverflow services, including owner records that do not have a service yet (part of [Riverflow](../SKILL.md)).
+Layer 0 primitives for filtering owner models by related Riverflow service states, separating informational states, rendering compact team labels, and enabling SearchBar `many2many` state autocomplete (part of [Riverflow](../SKILL.md)).
 
 ## Overview
 
-Filtering an owner model by related service states raises two common problems. First, workflows define different state names, so cross-workflow filters need a generic way to distinguish unstarted services from started ones. Second, actionable owner records often have no service record yet, yet users expect a filter for unstarted work to include them alongside owners that already hold an unstarted service.
+Filtering an owner model by related service states and summarizing child-service trees raises four recurring Layer 0 needs: distinguishing unstarted services from started ones across workflows, separating non-actionable informational states from open work, rendering compact team labels in tight spaces, and letting users expand `many2many` state suggestions directly in Odoo's SearchBar.
 
-`riverflow` provides two generic building blocks to solve both problems without duplicating domain-parsing logic across consumer modules:
+`riverflow` provides five generic building blocks without duplicating domain-parsing or UI logic across consumer modules:
 
-- **`riverflow.state.is_initial_state`** — a stored, indexed Boolean field marking each workflow's starting state(s).
-- **`riverflow.service.state.filter.mixin`** (`riverflow/models/riverflow_service_state_filter.py`) — an abstract mixin that translates Odoo 19 search domains on `Many2one` and `Many2many` `riverflow.state` fields into owner-model domains covering both existing services and virtual states.
+- **`riverflow.state.is_initial_state`** — stored, indexed Boolean marking each workflow's starting state(s).
+- **`riverflow.state.is_info_state`** — stored, indexed Boolean marking active non-end states that have no active outgoing transitions (informational states).
+- **`riverflow.team.short_name`** — compact team badge label (`get_short_label()` and `_derive_short_label()`) for space-constrained UI chips.
+- **`SearchBar` `many2many` state autocomplete (`riverflow/static/src/search/search_bar_patch.js`)** — enables Odoo's `▸` dropdown suggestions on `many2many` search fields targeting `riverflow.state`.
+- **`riverflow.service.state.filter.mixin`** (`riverflow/models/riverflow_service_state_filter.py`) — abstract mixin translating Odoo 19 search domains on `Many2one` and `Many2many` `riverflow.state` fields into owner-model domains covering both existing services and virtual states.
 
 ## Initial Workflow State (`riverflow.state.is_initial_state`)
 
@@ -26,6 +29,33 @@ Filtering an owner model by related service states raises two common problems. F
 - **Cross-workflow filters:** Because the field is stored and indexed, search views and domains can filter across all workflows without hardcoding state names:
   - Unstarted work: `[("main_service_state_id.is_initial_state", "=", True)]`
   - Started work: `[("main_service_state_id", "!=", False), ("main_service_state_id.is_initial_state", "=", False)]`
+
+## Info-Only Workflow States (`riverflow.state.is_info_state`)
+
+`riverflow.state.is_info_state` (`string="Info-Only State"`, `store=True`, `index=True`) identifies active non-end states that have no active outgoing transitions. Consumer modules use it to separate read-only informational child services from actionable open child services without hardcoding workflow or state names.
+
+- **Computation (`_compute_is_info_state`):** Depends on `active`, `is_end_state`, `from_transition_ids`, and `from_transition_ids.active`. Evaluates `self.with_context(active_test=False)` across the whole batch so transitions prefetch in one query and ambient `active_test` context cannot skew results: `state.is_info_state = bool(state.active and not state.is_end_state and not any(t.active for t in state.from_transition_ids))`.
+- **Lifecycle:** Archived states and end states always receive `is_info_state = False`. Adding an active outgoing transition clears `is_info_state`; archiving or removing the last active outgoing transition sets it to `True`.
+
+## Compact Team Short Labels (`riverflow.team.short_name`)
+
+`riverflow.team` (`riverflow/models/riverflow_team.py`, `views/riverflow_team_views.xml`) provides compact badge labels for space-constrained UI chips without hardcoding client team names:
+
+- **Field:** `short_name = fields.Char(string="Short Name", size=12)`, displayed on the team form (`placeholder="e.g. HR, Ops, Sales"`) and team list (`optional="show"`).
+- **Instance helper (`team.get_short_label()`):** Returns stripped `short_name` when set; otherwise delegates to `@api.model def _derive_short_label(self, name)`.
+- **Generic fallback (`_derive_short_label(name)`):** Normalizes whitespace, strips trailing generic suffixes (`team`, `department`, `dept`, `dept.`), maps standard department names (`Human Resources → HR`, `Operations → Ops`, `Finance → Fin`, `Planning → Plan`, `Management → Mgmt`, `Information Technology → IT`, `Customer Support → Support`, `Administration → Admin`, `Accounting → Acct`, `Engineering → Eng`, `Marketing → Mktg`, `Procurement → Proc`, `Compliance → Compl`), preserves strings `<= 8` characters, and otherwise derives uppercase initials (or an 8-character prefix for single long words).
+- **Seeding & migration (`19.0.2.42`):** Fresh installs seed `Ops`, `HR`, `Plan`, `Fin`, and `Sales` on the five standard teams in `riverflow/data/riverflow_teams_data.xml`. Existing databases receive the same values via the guarded idempotent `riverflow/migrations/19.0.2.42/post-migrate.py` migration, which fills `short_name` only when blank so admin customizations are preserved.
+- **SQL caller pattern:** Join `res_partner rp ON rp.id = s.responsible_team_id LEFT JOIN riverflow_team rt ON rt.id = rp.riverflow_team_id` (or `rt.partner_id = s.responsible_team_id`), prefer `NULLIF(TRIM(rt.short_name), '')`, and fall back to `env["riverflow.team"]._derive_short_label(team_name)`.
+
+## SearchBar `many2many` State Autocomplete
+
+Odoo 19's `SearchBar` enables the expandable `▸` autocomplete dropdown (`computeSubItems` via `name_search`) for `many2one` search fields, but renders plain text search rows for `many2many` fields.
+
+`riverflow/static/src/search/search_bar_patch.js` (registered in `web.assets_backend`) patches `SearchBar.prototype.getItems(searchItem, trimmedQuery)` so any `searchItem.type === "field"` entry whose field has `type === "many2many"` and `relation === "riverflow.state"` sets `item.isParent = true`, tracks `item.isExpanded`, and appends `this.subItems[searchItem.id]`.
+
+- **Scoped suggestions:** Odoo's native `computeSubItems` automatically evaluates any `<field domain="..."/>` on the search view field via `name_search`, showing only matching states in the dropdown.
+- **Domain parity:** Picking a suggestion emits `[[fieldName, "=", stateId]]`, which `riverflow.service.state.filter.mixin` handles directly alongside text `ilike` searches.
+- **Strict scope:** All non-`riverflow.state` `many2many` fields and `field_property` search items stay untouched.
 
 ## Service State Filter Mixin (`riverflow.service.state.filter.mixin`)
 
@@ -163,4 +193,5 @@ class ExampleCase(models.Model):
 
 ## Testing
 
-Unit tests for `is_initial_state`, `_resolve_service_state_query`, `_search_by_related_service_state`, lazy memoization, Odoo 19 `any`/`any!`/`Query` handling, and `_combine_service_state_search_domains` live in `riverflow/tests/test_service_state_filter.py` (tag `test_service_state_filter`).
+- **Python unit tests (`riverflow/tests/test_service_state_filter.py`, tag `test_service_state_filter`):** Covers `is_initial_state`, `is_info_state` (`test_is_info_state_lifecycle`), `riverflow.team.short_name` / `get_short_label()` / `_derive_short_label()` (`test_team_short_name_and_short_label`), `_resolve_service_state_query`, `_search_by_related_service_state`, lazy memoization, Odoo 19 `any`/`any!`/`Query` handling, and `_combine_service_state_search_domains`.
+- **HOOT JS unit tests (`riverflow/static/tests/search_bar_state_autocomplete.test.js`, tag `hoot`):** Verifies `SearchBar` `▸` dropdown expansion and domain-filtered `name_search` for `many2many` `riverflow.state` fields while keeping non-`riverflow.state` `many2many` fields unchanged.

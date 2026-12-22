@@ -79,6 +79,7 @@ Key fields on `riverflow.state`:
 |---|---|
 | `workflow_id`, `name`, `sequence`, `color_int` | Workflow parent, label, statusbar order (step by 10), color index (0–11) |
 | `is_initial_state` | Stored, indexed Boolean: true for the lowest-sequence active state(s) of the workflow (matches `_is_started()`); drives cross-workflow unstarted vs in-progress filters ([service-state-filtering.md](references/service-state-filtering.md)) |
+| `is_info_state` | Stored, indexed Boolean: true for active non-end states with no active outgoing transitions (informational states); separates non-actionable info rows from actionable child services ([service-state-filtering.md](references/service-state-filtering.md)) |
 | `is_end_state` | Marks workflow completion (Done, Completed, Cancelled) |
 | `is_cancelled_state` | Marks cancelled states (`active=True` but excluded from active logic) |
 | `is_back_office_state` | Requires back-office handling |
@@ -187,8 +188,12 @@ indexed via `_res_model_res_id_idx` and `root_id`). Key rules live in
   search-domain helpers (`_resolve_service_state_query`,
   `_search_by_related_service_state`, `_combine_service_state_search_domains`)
   with Odoo 19 `any`/`any!`/`Query` handling, lazy memoized owner exclusion, and
-  virtual-state mapping for owners without a service yet
-  ([service-state-filtering.md](references/service-state-filtering.md)).
+  virtual-state mapping for owners without a service yet. Paired with
+  `riverflow.state.is_initial_state`, `riverflow.state.is_info_state`,
+  `riverflow.team.short_name` (`get_short_label()` / `_derive_short_label()` for
+  compact team badges), and `riverflow/static/src/search/search_bar_patch.js`
+  (enabling `▸` dropdown autocomplete on `many2many` `riverflow.state` search
+  fields) ([service-state-filtering.md](references/service-state-filtering.md)).
 - **Built-in workflows**: Task (`workflow_service_task`), Send Email
   (`workflow_service_send_email`), Send Notification
   (`workflow_service_send_notification`), Review, and Recurring workflows
@@ -251,7 +256,7 @@ and the complete **Key Files** tree live in
 - [Team Channels](references/team-channels.md) — Team Discuss channel routing
 - [Bulk Email Sending](references/bulk-email-sender.md) — Per-service batch email sending
 - [PDF Preview Dialog](references/pdf-preview-dialog.md) — Shared PDF viewer dialog
-- [Service State Filtering](references/service-state-filtering.md) — `riverflow.state.is_initial_state` and `riverflow.service.state.filter.mixin` for filtering owner records by real or virtual service states
+- [Service State Filtering](references/service-state-filtering.md) — `is_initial_state`, `is_info_state`, `riverflow.team.short_name`, `SearchBar` `many2many` state autocomplete, and `riverflow.service.state.filter.mixin`
 - [Service Tree Order](references/service-tree-order.md) — `display_order` numbering
 - [Roadmap](references/roadmap.md) — Pending work and active plans
 - [Odoo Development](../odoo-development/SKILL.md) — Generic Odoo 19 coding, compute, view, and testing patterns

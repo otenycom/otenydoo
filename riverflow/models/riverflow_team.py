@@ -1,6 +1,26 @@
+import re
+
 from markupsafe import Markup
 
-from odoo import fields, models, api
+from odoo import api, fields, models
+
+_TRAILING_TEAM_SUFFIXES = frozenset({"team", "department", "dept", "dept."})
+_GENERIC_SHORT_LABELS = {
+    "human resources": "HR",
+    "information technology": "IT",
+    "customer support": "Support",
+    "operations": "Ops",
+    "finance": "Fin",
+    "planning": "Plan",
+    "management": "Mgmt",
+    "administration": "Admin",
+    "accounting": "Acct",
+    "engineering": "Eng",
+    "marketing": "Mktg",
+    "procurement": "Proc",
+    "compliance": "Compl",
+}
+_TOKEN_SPLIT_RE = re.compile(r"[\s/\-]+")
 
 
 class RiverflowTeam(models.Model):
@@ -21,6 +41,11 @@ class RiverflowTeam(models.Model):
     name = fields.Char(related="partner_id.name", inherited=True, readonly=False)
 
     # Team-specific fields
+    short_name = fields.Char(
+        string="Short Name",
+        size=12,
+        help="Compact badge label shown in space-constrained views (e.g. HR, Ops, Sales).",
+    )
     discuss_channel_id = fields.Many2one(
         "discuss.channel",
         "Discuss Channel",
@@ -47,6 +72,43 @@ class RiverflowTeam(models.Model):
             "view_mode": "form",
             "target": "main",
         }
+
+    def get_short_label(self):
+        """Return a compact badge label for this team (explicit short_name, or derived from name)."""
+        self.ensure_one()
+        if self.short_name and self.short_name.strip():
+            return self.short_name.strip()
+        return self._derive_short_label(self.name)
+
+    @api.model
+    def _derive_short_label(self, name):
+        """Derive a generic compact badge label (<= 8 chars) from a team name when short_name is unset."""
+        cleaned = " ".join((name or "").split())
+        if not cleaned:
+            return ""
+        words = cleaned.split()
+        while len(words) > 1 and words[-1].lower() in _TRAILING_TEAM_SUFFIXES:
+            words.pop()
+        cleaned = " ".join(words)
+
+        lowered = cleaned.lower()
+        if lowered in _GENERIC_SHORT_LABELS:
+            return _GENERIC_SHORT_LABELS[lowered]
+        if len(words) >= 2:
+            two_word = f"{words[0]} {words[1]}".lower()
+            if two_word in _GENERIC_SHORT_LABELS:
+                return _GENERIC_SHORT_LABELS[two_word]
+            first_word = words[0].lower()
+            if first_word in _GENERIC_SHORT_LABELS:
+                return _GENERIC_SHORT_LABELS[first_word]
+
+        if len(cleaned) <= 8:
+            return cleaned
+
+        tokens = [tok for tok in _TOKEN_SPLIT_RE.split(cleaned) if tok and tok[0].isalnum()]
+        if len(tokens) >= 2:
+            return "".join(tok[0].upper() for tok in tokens)[:8]
+        return cleaned[:8]
 
     def _post_colleague_message_copy(self, message, recipients):
         """Post a copy of a staff member's chatter message in this team's Discuss channel.

@@ -230,6 +230,138 @@ class TestServiceStateFilter(TransactionCase):
             )
 
     # ------------------------------------------------------------------
+    # 1b. riverflow.state.is_info_state
+    # ------------------------------------------------------------------
+
+    def test_is_info_state_lifecycle(self):
+        """Verify is_info_state across transitions, archiving, end states, and DB backfill."""
+        service_model = self.env["ir.model"]._get("riverflow.service")
+        Transition = self.env["riverflow.transition"]
+        wf = self.Workflow.create({"name": "Info State Test WF", "model_id": service_model.id})
+        s_open = self.State.create({"workflow_id": wf.id, "name": "Info", "sequence": 10})
+        s_other = self.State.create({"workflow_id": wf.id, "name": "Other", "sequence": 20})
+        s_end = self.State.create(
+            {"workflow_id": wf.id, "name": "Done", "sequence": 30, "is_end_state": True}
+        )
+
+        # Active non-end states with 0 active outgoing transitions are info-only; end states are not.
+        self.assertTrue(s_open.is_info_state)
+        self.assertTrue(s_other.is_info_state)
+        self.assertFalse(s_end.is_info_state)
+
+        # Adding an inactive outgoing transition leaves is_info_state True.
+        tr_inactive = Transition.create({
+            "name": "Archived Step",
+            "from_state_id": s_other.id,
+            "to_state_id": s_end.id,
+            "active": False,
+        })
+        self.assertTrue(s_other.is_info_state)
+
+        # Adding an active outgoing transition flips is_info_state to False.
+        tr_active = Transition.create({
+            "name": "Complete",
+            "from_state_id": s_open.id,
+            "to_state_id": s_end.id,
+        })
+        self.assertFalse(s_open.is_info_state)
+
+        # Archiving the sole active outgoing transition flips is_info_state back to True.
+        tr_active.active = False
+        self.assertTrue(s_open.is_info_state)
+
+        # Unarchiving flips it back to False.
+        tr_active.active = True
+        self.assertFalse(s_open.is_info_state)
+
+        # Moving from_state_id updates both the old and new source states.
+        tr_active.from_state_id = s_other.id
+        self.assertTrue(s_open.is_info_state)
+        self.assertFalse(s_other.is_info_state)
+
+        # Unlinking the active transition flips s_other back to True (inactive transition ignored).
+        tr_active.unlink()
+        self.assertTrue(s_other.is_info_state)
+        tr_inactive.unlink()
+
+        # Marking a state as an end state flips is_info_state to False; clearing restores True.
+        s_open.is_end_state = True
+        self.assertFalse(s_open.is_info_state)
+        s_open.is_end_state = False
+        self.assertTrue(s_open.is_info_state)
+
+        # Archiving the state flips is_info_state to False; unarchiving restores True.
+        s_open.active = False
+        self.assertFalse(s_open.is_info_state)
+        s_open.active = True
+        self.assertTrue(s_open.is_info_state)
+
+        # Pre-installed states were auto-backfilled with zero NULLs on -u riverflow.
+        self.env.cr.execute("SELECT COUNT(*) FROM riverflow_state WHERE is_info_state IS NULL")
+        self.assertEqual(self.env.cr.fetchone()[0], 0)
+        taxi_leg_info = self.env.ref("riverflow.state_taxi_leg_info", raise_if_not_found=False)
+        if taxi_leg_info:
+            self.assertTrue(taxi_leg_info.is_info_state)
+        task_wf = self.env.ref("riverflow.workflow_service_task", raise_if_not_found=False)
+        if task_wf:
+            self.assertFalse(task_wf.state_ids.filtered("is_info_state"))
+
+    # ------------------------------------------------------------------
+    # 1c. riverflow.team.short_name & get_short_label()
+    # ------------------------------------------------------------------
+
+    def test_team_short_name_and_short_label(self):
+        """Verify explicit short_name, generic fallback derivation, and standard team seeds."""
+        Team = self.env["riverflow.team"]
+
+        # Explicit short_name wins (with surrounding whitespace trimmed).
+        custom = Team.create({"name": "Operations Germany", "short_name": " Ops DE "})
+        self.assertEqual(custom.get_short_label(), "Ops DE")
+
+        # Blank or whitespace-only short_name falls back to generic derivation.
+        custom.short_name = "   "
+        self.assertEqual(custom.get_short_label(), "Ops")
+        custom.short_name = False
+        self.assertEqual(custom.get_short_label(), "Ops")
+
+        # Generic derivation covers common department words, suffix stripping, short names,
+        # multi-word initials, and single-word truncation (always <= 8 chars).
+        cases = [
+            ("Operations NL", "Ops"),
+            ("Human Resources", "HR"),
+            ("Finance Team", "Fin"),
+            ("Planning Team", "Plan"),
+            ("Sales Team", "Sales"),
+            ("Management", "Mgmt"),
+            ("Administration Department", "Admin"),
+            ("Legal", "Legal"),
+            ("Quality Assurance", "QA"),
+            ("Back-Office", "BO"),
+            ("Documentation", "Document"),
+            ("Team", "Team"),
+            ("", ""),
+            (False, ""),
+        ]
+        for raw_name, expected in cases:
+            derived = Team._derive_short_label(raw_name)
+            self.assertEqual(derived, expected, f"_derive_short_label({raw_name!r})")
+            self.assertLessEqual(len(derived), 8)
+
+        # Standard riverflow teams carry seeded short names on both fresh and upgraded DBs.
+        expected_standard = [
+            ("riverflow.team_logistics", "Ops"),
+            ("riverflow.team_hr", "HR"),
+            ("riverflow.team_planning", "Plan"),
+            ("riverflow.team_finance", "Fin"),
+            ("riverflow.team_sales", "Sales"),
+        ]
+        for xml_id, expected_label in expected_standard:
+            team = self.env.ref(xml_id, raise_if_not_found=False)
+            if team:
+                self.assertEqual(team.short_name, expected_label, xml_id)
+                self.assertEqual(team.get_short_label(), expected_label, xml_id)
+
+    # ------------------------------------------------------------------
     # 2. _resolve_service_state_query
     # ------------------------------------------------------------------
 

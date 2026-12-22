@@ -52,3 +52,4 @@ from . import test_bulk_email_sender
 from . import test_internal_note_importance
 from . import test_enter_state_programmatically
 from . import test_staged_draft_and_bulk_multi_state
+from . import test_service_state_filter

@@ -47,6 +47,13 @@ class RiverflowWorkflowState(models.Model):
         help="Hides this state from the status bar unless it is the record's current state, "
         "and skips it when advancing automatically to the next state.",
     )
+    is_initial_state = fields.Boolean(
+        string="Initial State",
+        compute="_compute_is_initial_state",
+        store=True,
+        index=True,
+        help="True for the starting state(s) with the lowest sequence among active states of this workflow.",
+    )
     is_end_state = fields.Boolean(
         "End State",
         default=False,
@@ -351,6 +358,38 @@ class RiverflowWorkflowState(models.Model):
         return self.from_transition_ids.filtered("is_bot_timeout")[:1]
 
     display_name = fields.Char("Display Name", compute="_compute_display_name", store=True, index="trigram")
+
+    @api.depends(
+        "workflow_id",
+        "workflow_id.state_ids",
+        "workflow_id.state_ids.sequence",
+        "workflow_id.state_ids.active",
+        "sequence",
+        "active",
+    )
+    def _compute_is_initial_state(self):
+        # Compute per workflow with explicit active checks so ambient active_test
+        # cannot skew min_seq during archive/unarchive writes.
+        workflows = self.mapped("workflow_id")
+        all_states = workflows.with_context(active_test=False).state_ids
+        min_seq_by_workflow = {}
+        for state in all_states:
+            if not state.active:
+                continue
+            wf_id = state.workflow_id.id
+            if wf_id not in min_seq_by_workflow or state.sequence < min_seq_by_workflow[wf_id]:
+                min_seq_by_workflow[wf_id] = state.sequence
+        for state in self:
+            if not state.id and state.active and state.workflow_id:
+                wf_id = state.workflow_id.id
+                if wf_id not in min_seq_by_workflow or state.sequence < min_seq_by_workflow[wf_id]:
+                    min_seq_by_workflow[wf_id] = state.sequence
+
+        for state in self:
+            min_seq = min_seq_by_workflow.get(state.workflow_id.id)
+            state.is_initial_state = bool(
+                state.active and min_seq is not None and state.sequence == min_seq
+            )
 
     @api.depends("name", "workflow_id.name")
     def _compute_display_name(self):

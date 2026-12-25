@@ -49,7 +49,21 @@ import threading
 
 _logger = logging.getLogger(__name__)
 
-CLONE_STATE_PATH = "/tmp/odoo_parallel_test_clones.json"
+_DEFAULT_CLONE_STATE_PATH = "/tmp/odoo_parallel_test_clones.json"
+CLONE_STATE_PATH = _DEFAULT_CLONE_STATE_PATH
+
+
+def _clone_state_path():
+    """Path to the clone state JSON file.
+
+    Honors a monkeypatched module-level ``CLONE_STATE_PATH``; otherwise stores
+    the state file inside ``config.get_state_dir()``.
+    """
+    if CLONE_STATE_PATH != _DEFAULT_CLONE_STATE_PATH:
+        return CLONE_STATE_PATH
+    from . import config
+
+    return os.path.join(config.get_state_dir(), "odoo_parallel_test_clones.json")
 
 # Empirical sweet spot for PostgreSQL STRATEGY = FILE_COPY: 3 concurrent copies
 # minimizes disk I/O contention while letting worker 0 start ~1.9s into cloning
@@ -399,10 +413,11 @@ def _reuse_miss_reasons(
 
 def _load_clone_state():
     """Load the clone state file. Returns dict or empty dict on any error."""
-    if not os.path.exists(CLONE_STATE_PATH):
+    path = _clone_state_path()
+    if not os.path.exists(path):
         return {}
     try:
-        with open(CLONE_STATE_PATH) as f:
+        with open(path) as f:
             return json.load(f)
     except (json.JSONDecodeError, OSError):
         return {}
@@ -417,8 +432,9 @@ def _save_clone_state(
     asset_fingerprint=None,
 ):
     """Persist the clone state so the next run can attempt reuse."""
+    path = _clone_state_path()
     try:
-        with open(CLONE_STATE_PATH, "w") as f:
+        with open(path, "w") as f:
             json.dump(
                 {
                     "base_db": base_db,

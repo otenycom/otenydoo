@@ -21,7 +21,7 @@ import tempfile
 import threading
 import time
 
-from . import config, tasks
+from . import config, slots, tasks
 from .discovery import class_key, get_test_class_key, group_tests_by_class, order_classes_longest_first
 from .queue import claim_next, create_queue, remaining
 
@@ -198,176 +198,183 @@ def _parallel_run(suite, global_report):
     # Odoo stores db_name as a list; take the first (and typically only) entry
     if isinstance(db_name, (list, tuple)):
         db_name = db_name[0]
-    worker_count = config.get_worker_count()
 
-    # Discover test classes and distribute into batches
-    class_groups = group_tests_by_class(suite)
-    total_tests = suite.countTestCases()
-    _logger.info(
-        "Parallel test runner: %d classes, %d tests, requesting %d workers",
-        len(class_groups),
-        total_tests,
-        worker_count,
-    )
-
-    # Prior timing stats decide the queue order (longest first); the queue
-    # itself decides who runs what, so a stale estimate costs little.
-    from .stats import load_stats, save_stats
-
-    class_durations = load_stats()
-    ordered = order_classes_longest_first(class_groups, class_durations)
-
-    actual_workers = min(worker_count, len(ordered))
-    if actual_workers < worker_count:
-        _logger.info("Using %d workers (fewer classes than requested)", actual_workers)
-    actual_workers = fit_workers(db_name, actual_workers)
-    actual_workers = tasks.fit_workers(actual_workers)
-
-    tmpdir = tempfile.mkdtemp(prefix="odoo_parallel_tests_")
-    queue_dir = create_queue(tmpdir, [class_key(cls) for cls, _tests in ordered])
-
-    # Master already pregenerated all asset bundles on base_db before calling
-    # run_suite (preload_registries checks suite.has_http_case()), and cloner
-    # ensures every worker clone carries those exact bundles and filestore.
-    # Skipping _pregenerate_assets_bundles in workers avoids 18 redundant
-    # filesystem/view scans (~4s each).
-    extra_env = {"ODOO_PARALLEL_SKIP_ASSET_PREGEN": "1"}
-    _logger.info("Worker output directory: %s", tmpdir)
-
-    # Pipeline cloning and worker startup: spawn each worker as soon as its
-    # own clone and filestore replica are ready, overlapping DB cloning with
-    # worker registry boot and initial test execution.
-    workers = []
-    workers_lock = threading.Lock()
-
-    def _on_clone_ready(worker_idx, clone_db):
-        # On tiny subsets, early pipelined workers can finish the whole queue
-        # before later clones finish; skip spawning workers with nothing left.
-        if remaining(queue_dir) == 0:
-            return
-        worker = spawn_worker(worker_idx, clone_db, queue_dir, tmpdir, extra_env=extra_env)
-        with workers_lock:
-            workers.append(worker)
-
-    t_run = time.time()
+    slot = slots.acquire_slot()
     try:
-        clone_names = clone_databases(db_name, actual_workers, on_ready=_on_clone_ready)
-    except Exception:
-        with workers_lock:
-            spawned = list(workers)
-        for proc, _out, _res, _idx, out_fh, thread in spawned:
-            proc.kill()
-            proc.wait()
-            thread.join()
-            out_fh.close()
-        raise
-    _logger.info("Cloning took %.1fs", time.time() - t_run)
+        worker_count = config.get_worker_count()
 
-    # Fallback if a mock replaced clone_databases without invoking on_ready.
-    with workers_lock:
-        spawned_indices = {w[3] for w in workers}
-    for i, clone_db in enumerate(clone_names):
-        if i not in spawned_indices:
-            _on_clone_ready(i, clone_db)
-    with workers_lock:
-        workers.sort(key=lambda w: w[3])
-
-    # Wait and collect
-    worker_results = wait_for_workers(workers)
-    elapsed = time.time() - t_run
-
-    # Live streaming already wrote every worker line to master stdout (prefixed
-    # with [W{idx}]). Only replay full un-interleaved logs for workers that
-    # failed or crashed (or when ODOO_TEST_REPLAY_OUTPUT=1), avoiding a 6+ MB
-    # duplicate write on green runs.
-    replay_all = os.environ.get("ODOO_TEST_REPLAY_OUTPUT", "").lower() in ("1", "true", "yes")
-    for wr in worker_results:
-        tr = wr["test_result"]
-        worker_failed = (
-            wr["returncode"] != 0
-            or not tr
-            or tr.get("failures_count", 0) > 0
-            or tr.get("errors_count", 0) > 0
+        # Discover test classes and distribute into batches
+        class_groups = group_tests_by_class(suite)
+        total_tests = suite.countTestCases()
+        _logger.info(
+            "Parallel test runner: %d classes, %d tests, requesting %d workers",
+            len(class_groups),
+            total_tests,
+            worker_count,
         )
-        if not replay_all and not worker_failed:
-            continue
-        idx = wr["index"]
-        output = wr["output"]
-        if output.strip():
-            sys.stdout.write(f"\n{'=' * 70}\n")
-            sys.stdout.write(f"=== Parallel Worker {idx} Output ===\n")
-            sys.stdout.write(f"{'=' * 70}\n")
-            sys.stdout.write(output)
-            sys.stdout.write("\n")
-            sys.stdout.flush()
 
-    # Aggregate results
-    aggregated = OdooTestResult(global_report=global_report)
-    for wr in worker_results:
-        tr = wr["test_result"]
-        if tr:
-            aggregated.failures_count += tr["failures_count"]
-            aggregated.errors_count += tr["errors_count"]
-            aggregated.testsRun += tr["testsRun"]
-            aggregated.skipped += tr["skipped"]
-            for tid, pair in (tr.get("stats") or {}).items():
-                aggregated.stats[tid] = Stat(pair[0], pair[1])
-        elif wr["returncode"] != 0:
-            # Worker crashed without writing results — count as error
-            aggregated.errors_count += 1
+        # Prior timing stats decide the queue order (longest first); the queue
+        # itself decides who runs what, so a stale estimate costs little.
+        from .stats import load_stats, save_stats
+
+        class_durations = load_stats()
+        ordered = order_classes_longest_first(class_groups, class_durations)
+
+        actual_workers = min(worker_count, len(ordered))
+        if actual_workers < worker_count:
+            _logger.info("Using %d workers (fewer classes than requested)", actual_workers)
+        actual_workers = fit_workers(db_name, actual_workers)
+        actual_workers = tasks.fit_workers(actual_workers)
+        actual_workers = slots.fit_workers(actual_workers, slot.active_slots)
+
+        tmpdir_parent = config.get_state_dir() if config.has_custom_state_dir() else None
+        tmpdir = tempfile.mkdtemp(prefix="odoo_parallel_tests_", dir=tmpdir_parent)
+        queue_dir = create_queue(tmpdir, [class_key(cls) for cls, _tests in ordered])
+
+        # Master already pregenerated all asset bundles on base_db before calling
+        # run_suite (preload_registries checks suite.has_http_case()), and cloner
+        # ensures every worker clone carries those exact bundles and filestore.
+        # Skipping _pregenerate_assets_bundles in workers avoids 18 redundant
+        # filesystem/view scans (~4s each).
+        extra_env = {"ODOO_PARALLEL_SKIP_ASSET_PREGEN": "1"}
+        _logger.info("Worker output directory: %s", tmpdir)
+
+        # Pipeline cloning and worker startup: spawn each worker as soon as its
+        # own clone and filestore replica are ready, overlapping DB cloning with
+        # worker registry boot and initial test execution.
+        workers = []
+        workers_lock = threading.Lock()
+
+        def _on_clone_ready(worker_idx, clone_db):
+            # On tiny subsets, early pipelined workers can finish the whole queue
+            # before later clones finish; skip spawning workers with nothing left.
+            if remaining(queue_dir) == 0:
+                return
+            worker = spawn_worker(worker_idx, clone_db, queue_dir, tmpdir, extra_env=extra_env)
+            with workers_lock:
+                workers.append(worker)
+
+        t_run = time.time()
+        try:
+            clone_names = clone_databases(db_name, actual_workers, on_ready=_on_clone_ready)
+        except Exception:
+            with workers_lock:
+                spawned = list(workers)
+            for proc, _out, _res, _idx, out_fh, thread in spawned:
+                proc.kill()
+                proc.wait()
+                thread.join()
+                out_fh.close()
+            raise
+        _logger.info("Cloning took %.1fs", time.time() - t_run)
+
+        # Fallback if a mock replaced clone_databases without invoking on_ready.
+        with workers_lock:
+            spawned_indices = {w[3] for w in workers}
+        for i, clone_db in enumerate(clone_names):
+            if i not in spawned_indices:
+                _on_clone_ready(i, clone_db)
+        with workers_lock:
+            workers.sort(key=lambda w: w[3])
+
+        # Wait and collect
+        worker_results = wait_for_workers(workers)
+        elapsed = time.time() - t_run
+
+        # Live streaming already wrote every worker line to master stdout (prefixed
+        # with [W{idx}]). Only replay full un-interleaved logs for workers that
+        # failed or crashed (or when ODOO_TEST_REPLAY_OUTPUT=1), avoiding a 6+ MB
+        # duplicate write on green runs.
+        replay_all = os.environ.get("ODOO_TEST_REPLAY_OUTPUT", "").lower() in ("1", "true", "yes")
+        for wr in worker_results:
+            tr = wr["test_result"]
+            worker_failed = (
+                wr["returncode"] != 0
+                or not tr
+                or tr.get("failures_count", 0) > 0
+                or tr.get("errors_count", 0) > 0
+            )
+            if not replay_all and not worker_failed:
+                continue
+            idx = wr["index"]
+            output = wr["output"]
+            if output.strip():
+                sys.stdout.write(f"\n{'=' * 70}\n")
+                sys.stdout.write(f"=== Parallel Worker {idx} Output ===\n")
+                sys.stdout.write(f"{'=' * 70}\n")
+                sys.stdout.write(output)
+                sys.stdout.write("\n")
+                sys.stdout.flush()
+
+        # Aggregate results
+        aggregated = OdooTestResult(global_report=global_report)
+        for wr in worker_results:
+            tr = wr["test_result"]
+            if tr:
+                aggregated.failures_count += tr["failures_count"]
+                aggregated.errors_count += tr["errors_count"]
+                aggregated.testsRun += tr["testsRun"]
+                aggregated.skipped += tr["skipped"]
+                for tid, pair in (tr.get("stats") or {}).items():
+                    aggregated.stats[tid] = Stat(pair[0], pair[1])
+            elif wr["returncode"] != 0:
+                # Worker crashed without writing results — count as error
+                aggregated.errors_count += 1
+                _logger.error(
+                    "Worker %d crashed (exit code %d) without writing results",
+                    wr["index"],
+                    wr["returncode"],
+                )
+
+        # Extract failed/errored test names from worker output for the summary.
+        # OdooTestResult only keeps counts (not names), so we parse the log lines
+        # that logError() emits at ERROR level.
+        all_failed_tests = []
+        for wr in worker_results:
+            idx = wr["index"]
+            for line in wr["output"].splitlines():
+                m = _TEST_FAIL_RE.search(line)
+                if m:
+                    all_failed_tests.append((m.group(1), m.group(2), idx))
+
+        per_worker = ", ".join(
+            f"W{wr['index']}:{len((wr.get('test_result') or {}).get('classes_run', []))}"
+            for wr in worker_results
+        )
+        _logger.info("Classes per worker: %s", per_worker)
+        _logger.info(
+            "Parallel run complete in %.1fs: %s",
+            elapsed,
+            aggregated,
+        )
+
+        if all_failed_tests:
+            summary_lines = [
+                f"  {flavour}: {test_name} (worker {widx})" for flavour, test_name, widx in all_failed_tests
+            ]
             _logger.error(
-                "Worker %d crashed (exit code %d) without writing results",
-                wr["index"],
-                wr["returncode"],
+                "FAILED TESTS:\n%s",
+                "\n".join(summary_lines),
             )
 
-    # Extract failed/errored test names from worker output for the summary.
-    # OdooTestResult only keeps counts (not names), so we parse the log lines
-    # that logError() emits at ERROR level.
-    all_failed_tests = []
-    for wr in worker_results:
-        idx = wr["index"]
-        for line in wr["output"].splitlines():
-            m = _TEST_FAIL_RE.search(line)
-            if m:
-                all_failed_tests.append((m.group(1), m.group(2), idx))
+        # Merge per-class durations from all workers into the persistent stats
+        # file so the next run can use LPT balancing
+        all_durations = {}
+        for wr in worker_results:
+            tr = wr.get("test_result")
+            if tr and "class_durations" in tr:
+                all_durations.update(tr["class_durations"])
+        if all_durations:
+            save_stats(all_durations)
 
-    per_worker = ", ".join(
-        f"W{wr['index']}:{len((wr.get('test_result') or {}).get('classes_run', []))}"
-        for wr in worker_results
-    )
-    _logger.info("Classes per worker: %s", per_worker)
-    _logger.info(
-        "Parallel run complete in %.1fs: %s",
-        elapsed,
-        aggregated,
-    )
+        # Keep clones for reuse on the next run (default). Stale clones are
+        # cleaned up at the start of the next run inside clone_databases().
+        if not config.reuse_clones():
+            drop_databases(clone_names)
 
-    if all_failed_tests:
-        summary_lines = [
-            f"  {flavour}: {test_name} (worker {widx})" for flavour, test_name, widx in all_failed_tests
-        ]
-        _logger.error(
-            "FAILED TESTS:\n%s",
-            "\n".join(summary_lines),
-        )
-
-    # Merge per-class durations from all workers into the persistent stats
-    # file so the next run can use LPT balancing
-    all_durations = {}
-    for wr in worker_results:
-        tr = wr.get("test_result")
-        if tr and "class_durations" in tr:
-            all_durations.update(tr["class_durations"])
-    if all_durations:
-        save_stats(all_durations)
-
-    # Keep clones for reuse on the next run (default). Stale clones are
-    # cleaned up at the start of the next run inside clone_databases().
-    if not config.reuse_clones():
-        drop_databases(clone_names)
-
-    return aggregated
+        return aggregated
+    finally:
+        slot.release()
 
 
 # ---------------------------------------------------------------------------

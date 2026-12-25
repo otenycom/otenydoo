@@ -19,7 +19,15 @@ DEFAULT_STATS_PATH = "/tmp/odoo_parallel_test_stats.json"
 
 
 def get_stats_path():
-    return os.environ.get("ODOO_TEST_STATS_FILE", DEFAULT_STATS_PATH)
+    explicit = os.environ.get("ODOO_TEST_STATS_FILE")
+    if explicit:
+        return explicit
+    from . import config
+
+    state_dir = config.get_state_dir()
+    if state_dir == config.DEFAULT_STATE_DIR:
+        return DEFAULT_STATS_PATH
+    return os.path.join(state_dir, "odoo_parallel_test_stats.json")
 
 
 def load_stats():

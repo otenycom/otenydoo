@@ -85,6 +85,8 @@ odoo_parallel_tests/
 ├── queue.py             # The work queue: one file per class, claimed by atomic rename
 ├── patch.py             # Monkey-patch for loader.run_suite: master orchestration + worker pull loop
 ├── cloner.py            # Clone pool (FILE_COPY on PG 15+, createdb -T before), filestore replicas, cleanup
+├── locks.py             # PostgreSQL lock-table sizing cap
+├── slots.py             # Per-slot state isolation and POSIX flock multi-slot concurrency guard
 ├── runner.py            # Worker subprocess spawning and result collection
 └── stats.py             # Per-class duration stats: load, save (merge), extract from results
 ```
@@ -163,6 +165,13 @@ Hardlinks are safe against Odoo's end-of-run filestore GC on a worker: unlinking
 
 The practical effect: `HttpCase.start_tour` browser tests and tests that render install-time fixtures run inside the regular parallel suite. Unit coverage: `odoo_parallel_tests/tests/test_cloner_filestore.py`.
 
+### Multi-slot isolation and concurrency guard
+
+Multiple concurrent parallel test runs on the same host (for example isolated multi-repo worktree slots) avoid colliding on shared `/tmp` state files and CPU/RAM budgets through two mechanisms (`odoo_parallel_tests/slots.py`):
+
+- **Per-slot state directory (`ODOO_PARALLEL_STATE_DIR`):** Routes the clone state JSON (`odoo_parallel_test_clones.json`), timing stats JSON (`odoo_parallel_test_stats.json`), and per-run worker temporary directories into the configured slot directory while preserving `/tmp` / `TMPDIR` defaults and explicit `CLONE_STATE_PATH` / `ODOO_TEST_STATS_FILE` precedence.
+- **Cross-slot POSIX `flock` coordination (`ODOO_PARALLEL_COORD_DIR`, default `/tmp/odoo_parallel_slots`):** Each parallel run acquires a non-blocking exclusive `fcntl.flock` lease on `<coord_dir>/run-<pid>.lock` (automatically released by the kernel on crash or `SIGKILL`), probes sibling lockfiles while cleaning stale unlocked ones, and automatically caps its worker count to `ODOO_PARALLEL_MULTI_SLOT_CAP` (default `16`) whenever two or more runs overlap and `ODOO_TEST_WORKERS` is not explicitly set. Setting `ODOO_PARALLEL_LOCK_FILE` switches to strict serialization via a blocking exclusive `flock` so full suites run one at a time. Unit coverage: `odoo_parallel_tests/tests/test_slot_isolation.py`.
+
 ## Configuration
 
 | Env Variable | Default | Description |
@@ -172,10 +181,14 @@ The practical effect: `HttpCase.start_tour` browser tests and tests that render 
 | `ODOO_TEST_CLONE_PREFIX` | `{db}-worker-` | Clone database name pattern |
 | `ODOO_TEST_CLONE_CONCURRENCY` | `3` | Maximum concurrent `CREATE DATABASE` copies during pipelined cloning |
 | `ODOO_TEST_REUSE_CLONES` | `true` | Keep clone DBs between runs and reuse when schema + XML IDs + module versions + assets are unchanged |
+| `ODOO_PARALLEL_STATE_DIR` | `/tmp` | Per-slot directory for clone state JSON, timing stats JSON, and worker tempdirs |
+| `ODOO_PARALLEL_COORD_DIR` | `/tmp/odoo_parallel_slots` | Shared directory for cross-slot POSIX `flock` coordination files (kept separate from `ODOO_PARALLEL_STATE_DIR`) |
+| `ODOO_PARALLEL_MULTI_SLOT_CAP` | `16` | Maximum workers per slot when two or more parallel runs overlap and `ODOO_TEST_WORKERS` is unset |
+| `ODOO_PARALLEL_LOCK_FILE` | *(unset)* | Optional path to a shared POSIX `flock` file that strictly serializes full parallel test runs |
 | `ODOO_PARALLEL_FULL_ASSETS` | `false` | Set to `1`/`true` to restore full Odoo asset bundle pregeneration and JS minification on master |
 | `ODOO_PARALLEL_FAST_EXIT` | `1` (workers) | Exit worker subprocesses via `os._exit` after writing results and flushing logs/DB pools; set `0` for full Werkzeug shutdown |
 | `ODOO_TEST_REPLAY_OUTPUT` | `false` | Set to `1`/`true` to replay full un-interleaved logs for green workers after live streaming |
-| `ODOO_TEST_STATS_FILE` | `/tmp/odoo_parallel_test_stats.json` | Path to the per-class duration stats file (queue order) |
+| `ODOO_TEST_STATS_FILE` | `<ODOO_PARALLEL_STATE_DIR>/odoo_parallel_test_stats.json` | Path to the per-class duration stats file (queue order; defaults under `/tmp`) |
 
 ## Performance
 
